@@ -147,3 +147,11 @@ Beispiel für `metrics.json` mit fiktiven Messwerten
 - Pro Messgröße enthält das JSON `measured`, `total`, `mean` und `perSuccess`. Kosten pro Erfolg berücksichtigen auch durchgefallene Abgaben. Bei unvollständiger Bewertung oder ohne Erfolg bleibt dieser Quotient offen. Bei Runnerfehlern bleiben eindeutig gemeldete Nutzungswerte sichtbar, die Antwort wird verworfen.
 
 **Daten lokal halten.** `.runs/` und `*.local.json` sind in Git ausgeschlossen. Pläne enthalten vollständige Skill-Dateien und verdeckte Kriterien. Nur freigegebene, bereinigte Aufgaben und Anweisungen an einen Modellanbieter übermitteln. Keine Zugangsdaten, privaten Chat-Exporte oder unveröffentlichten Diffs in den öffentlichen Katalog aufnehmen.
+
+## Releases
+
+Für eine Änderung, die ins nächste Release soll, `npm run changeset` ausführen. Die Versionsstufe wählen, den Eintrag fürs Changelog schreiben und die erzeugte Markdown-Datei aus `.changeset/` zusammen mit der Änderung committen.
+
+Sobald ein Changeset auf `main` landet, öffnet oder aktualisiert `github-actions[bot]` den Versions-PR mit neuer Version, Lockdatei und Changelog. Nach dem Merge dieses PRs erstellt der [Release-Workflow](.github/workflows/release.yml) den Git-Tag `v<Version>` und das zugehörige GitHub Release. Das Paket bleibt privat und wird nicht auf npm veröffentlicht.
+
+Damit der Bot den Versions-PR öffnen kann, muss unter **Settings → Actions → General → Workflow permissions** die Option **Allow GitHub Actions to create and approve pull requests** aktiviert sein.
