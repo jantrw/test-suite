@@ -1,0 +1,13 @@
+{
+  "skills": {
+    "review-v1": { "name": "review", "file": "skills/review-v1/SKILL.md" },
+    "review-v2": { "name": "review", "file": "skills/review-v2/SKILL.md" },
+    "clarity": { "name": "clarity", "file": "skills/clarity/SKILL.md" }
+  },
+  "variants": [
+    { "id": "plain", "model": "gpt-6.3-astra", "effort": "high" },
+    { "id": "old", "model": "gpt-6.3-astra", "effort": "high", "skills": ["review-v1"] },
+    { "id": "current", "model": "gpt-6.3-astra", "effort": "high", "skills": ["review-v2"] },
+    { "id": "combined", "model": "gpt-6.3-astra", "effort": "high", "skills": ["review-v2", "clarity"] }
+  ]
+}

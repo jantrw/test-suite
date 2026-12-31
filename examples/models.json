@@ -1,0 +1,6 @@
+{
+  "variants": [
+    { "id": "astra-62", "model": "gpt-6.2-astra", "effort": "high" },
+    { "id": "astra-63", "model": "gpt-6.3-astra", "effort": "high" }
+  ]
+}
