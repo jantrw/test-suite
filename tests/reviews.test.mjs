@@ -3,6 +3,32 @@ import test from "node:test";
 import { evaluate } from "../lib/grading.mjs";
 import { select } from "../lib/plan.mjs";
 
+test("the dashboard migration fixes a reference error but also introduces a regression", () => {
+  const [{ input }] = select({ catalog: "open-source", cases: "station-review" });
+  const checks = {
+    increase: ['[daily,stream].map(f => f([["a",3],["b",7],["a",9]]))', [[3,3,7], [3,3,3]]],
+    tie: ['[daily,stream].map(f => f([["a",3],["b",3],["a",9]]))', [[3,3,3], [3,3,3]]],
+    zero: ['[daily,stream].map(f => f([["a",0],["a",null]]))', [[null,null], [0,null]]],
+  };
+  assert.deepEqual(evaluate({ kind: "fix", checks }, input).errors, {});
+});
+
+test("the analyzer report separates cross-owner forwarding from generic copies", () => {
+  const [{ input }] = select({ catalog: "open-source", cases: "findings-review" });
+  const source = input.slice(input.indexOf("function released"), input.indexOf("Both branches"));
+  const checks = {
+    report: [`[released, north, south].map(rule => [
+      ["store", "Box", "pass", false, "input"],
+      ["return", "Box.Part", "open", false, "input"],
+      ["return", "Library", "duplicate", true, null],
+      ["store", "Box", "view", false, "copy"],
+      ["read", "Box", "pass", false, "input"],
+    ].map(([use,owner,name,generic,body]) => rule({use,owner:"Box",call:{owner,name,generic,body}})))`,
+    [[false,false,false,true,false], [true,false,false,false,false], [true,true,true,false,false]]],
+  };
+  assert.deepEqual(evaluate({ kind: "fix", checks }, source).errors, {});
+});
+
 test("the loop review keeps the same origin while graph reads grow faster than graph size", () => {
   const [{ input }] = select({ catalog: "open-source", cases: "loop-review" });
   const probe = `[3, 6].map(n => {

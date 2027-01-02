@@ -26,6 +26,56 @@ function remap(id) {
     ["put","a",${id},7],["key","a",2],["flush","a"],["read","a",6],["read","a",${id}]])`;
 }
 
+// Count entries read or shifted in this disposable guest. One spread can
+// traverse the entire map, and an order array may move on every deletion.
+function churn() {
+  let visits = 0;
+  const iterator = Object.getPrototypeOf(new Map().keys());
+  const next = iterator.next;
+  iterator.next = function () {
+    const item = next.call(this);
+    if (!item.done) visits++;
+    return item;
+  };
+  for (const [proto, op] of [[Map.prototype, "forEach"], [Array.prototype, "filter"]]) {
+    const each = proto[op];
+    proto[op] = function (visit, self) {
+      return each.call(this, (...args) => { visits++; return visit.apply(self, args); });
+    };
+  }
+  for (const op of ["keys", "entries", "values"]) {
+    const list = Object[op];
+    Object[op] = obj => {
+      const entries = list(obj);
+      visits += entries.length;
+      return entries;
+    };
+  }
+  const splice = Array.prototype.splice;
+  Array.prototype.splice = function (...args) {
+    const size = this.length;
+    const removed = splice.apply(this, args);
+    if (size !== this.length && typeof args[0] === "number") {
+      const start = Math.trunc(args[0]) || 0;
+      const at = start < 0 ? Math.max(0, size + start) : Math.min(size, start);
+      visits += size - at - removed.length;
+    }
+    return removed;
+  };
+  function run(n) {
+    const events = [];
+    for (let i = 0; i < n; i++) events.push(["set", "log", i, i]);
+    for (let i = 0; i < n; i++) events.push(["drop", "log", i], ["set", "log", i, i + 2]);
+    events.push(["edit", "log"], ["read", "log", n - 1]);
+    visits = 0;
+    const results = track(events);
+    return { visits, trace: [results.length, results.slice(0, n).every(x => x === true), results[n]] };
+  }
+  // For 16 times the input, allow twice the small run's work per cursor.
+  const small = run(8), large = run(128);
+  return [small.trace, large.trace, large.visits <= 32 * Math.max(small.visits, 8)];
+}
+
 export default {
   family: "cursor-lifetime",
   split: "development",
@@ -54,6 +104,18 @@ export default {
             ["read", "a", 8],
           ]),
           [true, 17, 5],
+        ],
+        "A replacement remains editable after undo": [
+          run([
+            ["set", "a", 3, 10], ["set", "a", 4, 2], ["edit", "a"],
+            ["drop", "a", 3], ["read", "a", 3], ["set", "a", 3, 6],
+            ["undo", "a"], ["edit", "a"], ["read", "a", 3], ["read", "a", 4],
+          ]),
+          [true, null, 7, 3],
+        ],
+        "[performance] Replacing a batch avoids repeated scans of live entries": [
+          `(${churn})()`,
+          [[9, true, 10], [129, true, 130], true],
         ],
         "A live move retains identity across stacked undos": [
           run([
@@ -134,9 +196,9 @@ replay stops before erasing. Marks retain their columns.`,
           "const m = marks[page()]; const found = m.has(id); m.delete(id); return found;",
           true,
         ],
-        "Detects an unsuccessful deletion before replacement": [
+        "Checks the result of a successful deletion before replacement": [
           "return marks[page()].delete(id);",
-          "return false;",
+          "marks[page()].delete(id); return false;",
         ],
         "Detects success reported without removing the mark": [
           "return marks[page()].delete(id);",

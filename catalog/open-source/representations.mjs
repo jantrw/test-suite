@@ -63,6 +63,14 @@ export default {
         "A named string hides only its own body check": [filtered([["quoted", "Style"]]), ["Empty"]],
         "Wildcard is reported on its own annotation in both forms": [both("all"), [["ban@0"], ["ban@0"]]],
         "Inner whitespace is significant": [both("a ll"), [["Style"], ["Style"]]],
+        "Decoded boundaries survive pattern matching without a filter": [
+          filtered([["block", "all "], ["quoted", "all "], ["block", "all"], ["block", " all"]], false, "^all $|^ all$"),
+          ["ban@0", "ban@1", "ban@3", "Style", "Empty"],
+        ],
+        "Boundary whitespace does not turn a literal into a suppression": [
+          filtered([["block", "Style "], ["quoted", "Style "], ["block", " Empty"]], true, "^Style$|^Empty$"),
+          ["Style", "Empty"],
+        ],
         "Explicit module and check suppressions remain effective": [
           `[${filtered([
             ["block", "all"],

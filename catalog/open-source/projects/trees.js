@@ -6,7 +6,6 @@ function equivalent(left, right, mode) {
   let skipValue = false;
   while (todo.length) {
     const [a, b] = todo.pop();
-    if (a === b) continue;
     if (a.kind !== b.kind || a.text !== b.text) return false;
     if (mode === "declarations" && a.kind === "field") skipValue = true;
     const take = child => !skipValue || child.kind !== "value";
