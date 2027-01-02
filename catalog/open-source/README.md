@@ -8,8 +8,8 @@ Im Projektverzeichnis alle Aufgaben anzeigen, einen Probelauf für alle Gruppen 
 
 ```sh
 node bench.mjs list --catalog open-source
-node bench.mjs plan examples/models.json --catalog open-source --split all
-node bench.mjs plan examples/models.json --catalog open-source --cases replay-review,replay-test,mapping-membership,capacity-review
+node bench.mjs plan examples/models.json --mode single --catalog open-source --split all
+node bench.mjs plan examples/models.json --mode single --catalog open-source --cases replay-review,replay-test,mapping-membership,capacity-review
 ```
 
 Ohne Auswahl von Fällen oder Gruppen plant die Suite die 15 Entwicklungsaufgaben. Mit `--split regression` sind es sieben, mit `--split holdout` sechs. [Durchführung und Messwerte](../../README.md#sessions-ausführen) gelten für beide Kataloge.

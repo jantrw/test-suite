@@ -17,7 +17,7 @@ function config(t) {
   ];
   return (extra = {}, options) => {
     writeFileSync(file, JSON.stringify({ variants, catalog: "open-source", ...extra }));
-    return plan(file, options);
+    return plan(file, { mode: "single", ...options });
   };
 }
 
