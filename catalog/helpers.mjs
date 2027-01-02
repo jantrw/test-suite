@@ -18,10 +18,12 @@ export function mutations(source, variations) {
     }
     probes[label] = [source.replace(before, () => after), correct];
   }
-  return Object.fromEntries(
-    Object.entries(probes).map(([label, [code, expected]]) => [
-      label,
-      [`regression((() => {${code}\nreturn create.bind(null)})())`, expected],
-    ]),
-  );
+  const checks = {};
+  const controls = [],
+    faults = [];
+  for (const [label, [code, expected]] of Object.entries(probes)) {
+    checks[label] = [`regression((() => {${code}\nreturn create.bind(null)})())`, expected];
+    (expected ? controls : faults).push(label);
+  }
+  return { checks, probes: { controls, faults } };
 }

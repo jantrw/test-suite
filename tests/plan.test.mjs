@@ -57,6 +57,44 @@ test("a private catalog uses only its selected cases and keeps entire families t
   assert.throws(() => select({ catalog, split: "all" }), /Duplicate family/);
 });
 
+test("custom probes distinguish valid controls and isolated faults before scheduling", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "probes-"));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  const catalog = join(root, "cases.json");
+  const checks = {
+    add: ["regression(() => (a,b) => a+b)", true],
+    swapped: ["regression(() => (a,b) => b+a)", true],
+    subtract: ["regression(() => (a,b) => a-b)", false],
+  };
+  const probes = { controls: ["add", "swapped"], faults: ["subtract"] };
+  function load(extra) {
+    const task = {
+      id: "sum",
+      source: "math",
+      kind: "test",
+      prompt: "Test add",
+      input: "add(a,b)",
+      checks,
+      probes,
+      ...extra,
+    };
+    writeFileSync(catalog, JSON.stringify([{ family: "ops", split: "development", cases: [task] }]));
+    return select({ catalog });
+  }
+  assert.equal(load()[0].id, "sum");
+  for (const key of ["add", "swapped", "subtract"]) {
+    const [input, expected] = checks[key];
+    assert.throws(() => load({ checks: { ...checks, [key]: [input, !expected] } }), /probe/i);
+  }
+  for (const controls of [["add"], ["add", "add"], ["add", "missing"]]) {
+    assert.throws(() => load({ probes: { ...probes, controls } }), /probe/i);
+  }
+  const manual = { kind: "delivery", checks: { add: null, swapped: null, subtract: null } };
+  assert.deepEqual(load(manual)[0].probes, probes);
+  assert.throws(() => load({ ...manual, probes: { ...probes, faults: ["add"] } }), /probe/i);
+  assert.throws(() => load({ ...manual, kind: "review" }), /probe/i);
+});
+
 test("the open-source catalog selects development by default and respects explicit cases and splits", (t) => {
   const build = config(t);
   const catalog = "open-source";

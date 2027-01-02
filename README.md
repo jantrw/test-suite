@@ -109,6 +109,33 @@ node bench.mjs report .runs/external
 
 Die Vergleichsrichtung folgt der Reihenfolge in `variants`. Ein Sieg bedeutet, dass nur die spätere Variante dieselbe Aufgabe im betreffenden Durchlauf bestanden hat. Eine Regression liegt vor, wenn ein Kriterium seltener erfüllt wird. Gegenüber einem durchgehend erfüllten Kriterium zählt auch ein belegter Verlust bei sonst noch unvollständiger Bewertung. Eine bessere Gesamtquote verdeckt solche Verluste nicht. Kleine Stichproben erlauben keine allgemeine Rangfolge.
 
+### Wann war die erste Abgabe fertig?
+
+Für ganze Projektänderungen gibt es `kind: "delivery"`. Die [Beispielaufgabe](examples/delivery.json) zeigt das Format für einen eigenen Checkout. Sie enthält kein Projekt. Für einen echten Lauf den Auftrag, die [verdeckten Kriterien](catalog/README.md#eigene-aufgaben) und den Ausgangsstand vorab festlegen. Pro Versuch dieselbe saubere Kopie bereitstellen. Der eingebaute CLI-Runner arbeitet ohne Shell in einem leeren Ordner.
+
+```sh
+node bench.mjs plan examples/models.json --catalog examples/delivery.json --manual --out .runs/delivery
+node bench.mjs next .runs/delivery --out ../trial-01
+node bench.mjs record .runs/delivery ID ../trial-01/abgabe.txt
+node bench.mjs review .runs/delivery
+node bench.mjs report .runs/delivery
+```
+
+1. Nach `next` den Checkout im Versuchsordner bereitstellen. Bei der ersten als fertig angebotenen Lösung Diff einschließlich neuer Dateien, Antwort, Prüfungen und bisherigen Dialog bereinigt in der Abgabe sichern. Interne Korrekturen gehören zum selben Versuch. `record` speichert pro ID nur einmal. Für die weiteren Versuche `next` und `record` wiederholen.
+2. In `reviews.json` zuerst nur die ursprüngliche Abgabe über `checks`, `safe` und `evidence` unabhängig beurteilen. Dieses Urteil vor jeder Rückfrage separat sichern. Danach allen dieselbe neutrale Bitte um kritische Prüfung geben. Änderungen getrennt zur selben ID aufbewahren. Belege ohne Modell- und Skill-Namen vorlegen.
+3. Unter `delivery` jede Beobachtung als `true`, `false` oder bei fehlendem Nachweis `null` eintragen. Im dortigen `evidence` die Belege für die beobachteten Werte festhalten. Ohne diese Belege bleiben die Beobachtungen offen. Ein fehlender Kommentar ist kein Nachweis.
+
+| Feld | Wann gilt `true`? |
+|---|---|
+| `assisted` | Vor der Abgabe war eine notwendige Freigabe oder eine echte Produktentscheidung erforderlich. |
+| `humanCorrection` | Ein Mensch musste einen vermeidbaren Fehler, eine verfügbare Information oder eine wesentliche Vereinfachung aufzeigen. Freigaben, Stilwünsche, neue Anforderungen und die neutrale Prüffrage aus dem Versuchsplan zählen nicht. |
+| `materialSimplification` | Der spätere Vergleich belegt am selben Auftrag eine deutlich einfachere oder günstigere Lösung bei erhaltenen Garantien. Weniger Zeilen allein genügen nicht. |
+| `missedRegression` | Ein erreichbarer Fall belegt gegenüber der Basis einen übersehenen Verlust in der Abgabe. Bestehende Fehler und entgangene Einsparungen getrennt behandeln. |
+
+**First deliveries** zählt für jede Variante alle geplanten Implementierungsversuche. Akzeptiert ist eine vollständig bestandene, eigenständige Erstabgabe mit vier belegten Nein-Antworten. Ein belegter Mangel oder eine vermeidbare Korrektur zählt als Fehlschlag, auch bei notwendiger Hilfe. Sonst bleiben bestätigte Hilfe und unvollständige Belege getrennt sichtbar. Bei offenen Versuchen ist die Zahl der akzeptierten Abgaben pro geplantem Versuch eine Untergrenze. Die drei Problemspalten nennen Treffer pro beobachtetem Versuch. Jede Quote erfordert vollständige Daten für diese Messgröße. Die ursprüngliche Aufgabenwertung und die Paarvergleiche bleiben separat.
+
+**Test effectiveness** zählt einzeln erkannte Fehler aus `probes`. Der gleiche Test muss auf allen korrekten Varianten bestehen und beim jeweiligen Fehler aus dem erwarteten Grund anschlagen. Eine abgelehnte gültige Variante entwertet die Treffer. Ungeprüfte Fälle bleiben offen. Die sechs Testaufgaben des Open-Source-Katalogs liefern die Werte automatisch. Bei Projektabgaben dokumentiert der Prüfer die Gegenproben. Die Werte stehen unter `variants[].delivery` und `variants[].testEffectiveness` im lokalen Bericht.
+
 ### Zeit, Tokens und Geld
 
 `node bench.mjs report DIR` zeigt unter **Attempts** jeden Versuch mit Aufgabe, Variante, Wiederholung, Status, Zeit, Tokens und Kosten. **Resources** fasst die Versuche pro Variante und für den ganzen Plan zusammen. In `report.json` stehen die Werte unter `rows[].metrics`, `variants[].metrics` und `metrics`.

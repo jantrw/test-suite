@@ -22,7 +22,7 @@ export default {
 cache.read(key) returns a value or undefined on a miss. Entries may be evicted between any two calls.
 On a hit use the cached value. On a miss call load(key) once, offer its result to cache.write(key, value)
 and return the loaded value. The caller supplies both load and the cache. Writes are best effort.`,
-      checks: mutations(cache, {
+      ...mutations(cache, {
         "Accepts a lookup with a single return site": [
           cache,
           `function create(load, cache) {
@@ -55,7 +55,7 @@ place(id, x, preview) accepts an existing monitor, integer position and boolean 
 Normal placement moves the monitor, selects it, increments revision and returns "OK".
 A supported preview shows the placement and selection without committing a revision.
 It returns "OK". An unsupported preview returns "UNSUPPORTED" and leaves the scene intact.`,
-      checks: mutations(scene, {
+      ...mutations(scene, {
         "Accepts reordered scene properties": [
           "return { ...scene, monitors: { ...scene.monitors } };",
           "return { revision: scene.revision, selected: scene.selected, monitors: { ...scene.monitors } };",
@@ -93,7 +93,7 @@ It opens three rows with the first selected and an empty, focused search field.
 down() moves the selection down one row, stopping at the last, while the search keeps focus.
 type(c) appends a character to the focused search. Filtering runs separately.
 state() returns {list, selected, focused, query}. Rows are zero-based. Focus is "search" or "list".`,
-      checks: mutations(picker, {
+      ...mutations(picker, {
         "Accepts another navigation implementation": [down, "if (selected < 2) selected++;", true],
         "The first down event in a value picker retains focus": [
           down,

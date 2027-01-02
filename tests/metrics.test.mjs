@@ -103,6 +103,68 @@ const runs = [
   }),
 ];
 
+test("first deliveries separate necessary assistance, avoidable rework and missing evidence", () => {
+  const task = { id: "one", kind: "delivery", checks: { detail: null, scope: null } };
+  const trial = { ...plan, tasks: [task], adapter: { name: "manual" } };
+  const first = {
+    assisted: false,
+    humanCorrection: false,
+    missedRegression: false,
+    materialSimplification: false,
+  };
+  const submission = (variant, n, changes, passed = true) => ({
+    ...attempt(variant, n, [passed, true], {}),
+    delivery: { ...first, ...changes },
+  });
+  const data = report(trial, [
+    submission("alpha", 1, {}),
+    submission("alpha", 2, { assisted: true }),
+    submission("beta", 1, { assisted: true, humanCorrection: true }),
+    submission("beta", 2, { missedRegression: true, materialSimplification: null }),
+    submission("gamma", 1, { humanCorrection: null }, false),
+    submission("gamma", 2, { missedRegression: null }),
+  ]);
+  const [a, b, c] = data.variants.map((v) => v.delivery);
+  assert.equal(a.accepted, 1);
+  assert.equal(a.assisted, 1);
+  assert.equal(a.acceptanceRate, 0.5);
+  assert.equal(a.humanCorrection.rate, 0);
+  assert.equal(b.assisted, 0);
+  assert.equal(b.failed, 2);
+  assert.equal(b.acceptanceRate, 0);
+  assert.equal(b.humanCorrection.rate, 0.5);
+  assert.equal(b.missedRegression.rate, 0.5);
+  assert.equal(b.materialSimplification.rate, null);
+  assert.equal(c.failed, 1);
+  assert.equal(c.unverified, 1);
+  assert.equal(c.acceptanceRate, null);
+  assert.equal(c.materialSimplification.rate, 0);
+  assert.equal(data.comparisons[0].pairs.ties, 2);
+  assert.match(markdown(data), /First deliveries/);
+});
+
+test("missing probe evidence stays open even when a different control has already failed", () => {
+  const task = {
+    id: "one",
+    kind: "delivery",
+    checks: { intact: null, rewrite: null, lost: null, extra: null },
+    probes: { controls: ["intact", "rewrite"], faults: ["lost", "extra"] },
+  };
+  const trial = { ...plan, tasks: [task], variants: plan.variants.slice(0, 2), repeats: 1 };
+  const [a, b] = report(trial, [
+    {
+      ...attempt("alpha", 1, [true, false]),
+      checks: { intact: true, rewrite: false, lost: true, extra: null },
+    },
+    {
+      ...attempt("beta", 1, [false, true]),
+      checks: { intact: false, rewrite: true, lost: true, extra: true },
+    },
+  ]).variants;
+  assert.deepEqual(a.testEffectiveness, { detected: 0, measured: 1, planned: 2, rate: null });
+  assert.deepEqual(b.testEffectiveness, { detected: 0, measured: 2, planned: 2, rate: 0 });
+});
+
 test("per-success totals include failures and keep billed, estimated and missing costs apart", () => {
   const [a, b, c] = report(plan, runs).variants;
   assert.equal(a.metrics.tokens.perSuccess, 670);

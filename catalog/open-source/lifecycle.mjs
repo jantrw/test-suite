@@ -128,7 +128,7 @@ put(id, column) adds a buffer-local mark or moves it. drop(id) returns whether i
 replay(hook) visits marks in insertion order. It calls hook(id) and then erases the character
 at the mark's zero-based column in the current text. If the hook leaves the original buffer,
 replay stops before erasing. Marks retain their columns.`,
-      checks: mutations(replay, {
+      ...mutations(replay, {
         "Works with another implementation of removal": [
           "return marks[page()].delete(id);",
           "const m = marks[page()]; const found = m.has(id); m.delete(id); return found;",

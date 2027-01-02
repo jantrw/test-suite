@@ -107,7 +107,7 @@ export default {
 Source is "lines" or "cells". Values are decoded strings or null for unresolved entries.
 When enabled, return the zero-based indices of exact, case-sensitive matches of the forbidden
 string in original order. A disabled rule returns an empty array.`,
-      checks: mutations(labels, {
+      ...mutations(labels, {
         "Accepts a different iteration strategy": [
           "values.forEach((value, i) => {",
           "Array.from(values).forEach(function(value, i) {",

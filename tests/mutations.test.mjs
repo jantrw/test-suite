@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { evaluate } from "../lib/grading.mjs";
 import { select } from "../lib/plan.mjs";
+import { markdown, report } from "../lib/report.mjs";
 
 const submissions = {
   "cache-test": `function regression(create) {
@@ -84,6 +85,38 @@ for (const [id, code] of Object.entries(submissions)) {
     }
   });
 }
+
+test("detection counts isolated faults only when the submitted test accepts both controls", () => {
+  const [task] = select({ catalog: "open-source", cases: "cache-test" });
+  const partial = submissions[task.id].replace('if (k === "b")', "");
+  const answers = [partial, "function regression(){ return false }", "function regression(){ throw 0 }"];
+  const plans = {
+    tasks: [task],
+    rates: {},
+    repeats: 1,
+    adapter: { name: "manual" },
+    variants: answers.map((_, i) => ({ id: String(i), model: "m", effort: "high", skills: [] })),
+  };
+  const rows = answers.map((answer, i) => ({
+    task: task.id,
+    attempt: 1,
+    variant: String(i),
+    ...evaluate(task, answer),
+  }));
+  const data = report(plans, rows);
+  assert.ok(data.variants.every((v) => v.failed === 1 && !v.delivery));
+  assert.deepEqual(
+    data.variants.map((v) => v.testEffectiveness.detected),
+    [3, 0, 0],
+  );
+  assert.equal(data.variants[0].testEffectiveness.rate, 0.75);
+  assert.match(markdown(data), /3\/4/);
+  const pending = { task: task.id, attempt: 1, variant: "0", status: "pending" };
+  const [v] = report(plans, [pending, ...rows.slice(1)]).variants;
+  assert.equal(v.testEffectiveness.planned, 4);
+  assert.equal(v.testEffectiveness.measured, 0);
+  assert.equal(v.testEffectiveness.rate, null);
+});
 
 test("incomplete submissions pass the original and miss specific regressions", () => {
   const cases = [

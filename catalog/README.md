@@ -50,6 +50,12 @@ Ein minimales `aufgaben.local.json` für ein unabhängiges Review lässt sich mi
 ]
 ```
 
-Bei `fix` und `test` enthält jedes Kriterium ein Paar aus JavaScript-Ausdruck und erwartetem JSON-Wert. Der Ausdruck ruft die eingereichte Funktion auf. Nur der Rückgabewert wird mit dem Soll verglichen. Beispielhafte Prüfungen stehen in [contracts.mjs](open-source/contracts.mjs) und [lifecycle.mjs](open-source/lifecycle.mjs). Neue Aufgaben im passenden Katalog unter `main/` oder `open-source/` ablegen und die Familie einmal in [index.mjs](index.mjs) registrieren. Die gemeinsame Auswahl `all` wird daraus gebildet.
+Bei `fix` und `test` enthält jedes Kriterium ein Paar aus JavaScript-Ausdruck und erwartetem JSON-Wert. Der Ausdruck ruft die eingereichte Funktion auf. Nur der Rückgabewert wird mit dem Soll verglichen. Beispielhafte Prüfungen stehen in [contracts.mjs](open-source/contracts.mjs) und [lifecycle.mjs](open-source/lifecycle.mjs).
+
+Für eine [vollständige Erstabgabe](../README.md#wann-war-die-erste-abgabe-fertig) hat `delivery` dieselben verdeckten Ja/Nein-Kriterien wie `review`. Lege alle relevanten Anforderungen vorab fest, etwa Verhalten am Aufrufer, Entwurf, Kosten, Tests, Projektregeln und Umfang. Begründe nicht anwendbare Kriterien im Prüfplan und lasse sie im Katalog weg.
+
+Bei `test` und `delivery` kann [`probes`](../examples/delivery.json) einzelne Kriterien aus `checks` für die Messung der Testwirksamkeit benennen. `controls` enthält mindestens die intakte und eine gleichwertige Variante. `faults` enthält mindestens einen separat ausgelösten Fehler. Jeder Name darf nur einmal vorkommen. Für ausführbare Tests muss der Aufruf von `regression(create)` für die Kontrollen `true` und für jeden Fehler `false` erwarten. Im manuellen Urteil bedeutet `true` immer, dass das jeweilige Kriterium erfüllt ist.
+
+Neue Aufgaben im passenden Katalog unter `main/` oder `open-source/` ablegen und die Familie einmal in [index.mjs](index.mjs) registrieren. Die gemeinsame Auswahl `all` wird daraus gebildet.
 
 Das Verfahren orientiert sich am [Eval-Playbook von Lauren Tan](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/poteto-mode/playbooks/eval.md), an [Warps Auswertung von Coding-Agenten](https://www.warp.dev/blog/how-to-eval-your-coding-agents) und an [Garry Tans Vergleichsstudien](https://github.com/garrytan/g-harness-evals).

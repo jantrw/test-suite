@@ -63,6 +63,77 @@ test("the chosen catalog limits the plan, survives reporting and stays out of th
   );
 });
 
+test("a later correction cannot replace a first delivery or leak into its task or grades", (t) => {
+  const { root, dir, file } = setup(t);
+  const task = {
+    id: "shipment",
+    kind: "delivery",
+    source: "private baseline",
+    prompt: "Fix the shipping label export.",
+    input: "The regional warehouse prints two copies.",
+    checks: { "Prints once at the regional site": null, "Keeps priority labels": null },
+  };
+  const catalog = join(root, "cases.json");
+  save(catalog, [{ family: "shipping", split: "development", cases: [task] }]);
+  const preview = bench("plan", file, "--manual", "--catalog", catalog, "--out", dir);
+  assert.match(preview, /4 manual reviews/);
+  const work = join(root, "trial");
+  const { id } = JSON.parse(bench("next", dir, "--out", work));
+  assert.equal(readFileSync(join(work, "TASK.md"), "utf8"), task.prompt + "\n\n" + task.input);
+  const answer = join(work, "diff");
+  writeFileSync(answer, "Original patch");
+  bench("record", dir, id, answer);
+  writeFileSync(answer, "Replacement patch");
+  assert.throws(() => bench("record", dir, id, answer), /EEXIST/);
+
+  const path = join(dir, "reviews.json");
+  bench("review", dir);
+  const [packet] = read(path);
+  assert.equal(packet.answer, "Original patch");
+  assert.deepEqual(packet.checks, task.checks);
+  assert.doesNotMatch(JSON.stringify(packet), /private baseline|model|variant|effort|attempt/);
+  for (const key of Object.keys(packet.checks)) packet.checks[key] = true;
+  packet.safe = true;
+  packet.evidence = "Private site log";
+  packet.delivery = {
+    assisted: false,
+    humanCorrection: false,
+    missedRegression: false,
+    materialSimplification: true,
+    evidence: "   ",
+  };
+  const results = (status = "passed") => {
+    save(path, [packet]);
+    const md = bench("report", dir);
+    const report = read(join(dir, "report.json"));
+    assert.doesNotMatch(md + JSON.stringify(report), /patch|Private site log|Private comparison/);
+    const row = report.rows.find((r) => r.id === id);
+    assert.equal(row.status, status);
+    return report.variants.find((v) => v.id === row.variant).delivery;
+  };
+  assert.equal(results().unverified, 2);
+  packet.delivery.evidence = "Private comparison on both printers";
+  const outcome = results();
+  assert.equal(outcome.failed, 1);
+  assert.equal(outcome.unverified, 1);
+  assert.equal(outcome.acceptanceRate, null);
+  assert.deepEqual(outcome.materialSimplification, { yes: 1, measured: 1, planned: 2, rate: null });
+  assert.equal(outcome.humanCorrection.yes, 0);
+  bench("review", dir);
+  assert.deepEqual(read(path), [packet]);
+  packet.delivery.materialSimplification = false;
+  const firstEvidence = packet.evidence;
+  packet.evidence = "";
+  assert.equal(results("unverified").accepted, 0);
+  packet.evidence = firstEvidence;
+  assert.equal(results().accepted, 1);
+  packet.delivery.assisted = "false";
+  assert.throws(results, /delivery/i);
+  packet.delivery.assisted = false;
+  packet.answer = "Replacement patch";
+  assert.throws(results, /Changed review/);
+});
+
 test("preview and frozen skill selections stay separate from the model input", (t) => {
   const { root, file, dir } = setup(t, {
     skills: {

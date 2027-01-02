@@ -2,7 +2,7 @@
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { requireThat, save, write } from "./lib/io.mjs";
-import { openPlan, plan, prepare, select } from "./lib/plan.mjs";
+import { needsReview, openPlan, plan, prepare, select } from "./lib/plan.mjs";
 import { execute, issue, pending, record } from "./lib/runner.mjs";
 import { exportReviews, score } from "./lib/records.mjs";
 import { markdown, report } from "./lib/report.mjs";
@@ -61,7 +61,7 @@ async function main([command, ...args]) {
         v.instructions ? "+ project instructions" : "",
       );
     }
-    const reviews = p.tasks.filter((c) => c.kind === "review").length * p.variants.length * p.repeats;
+    const reviews = p.tasks.filter((c) => needsReview(c.kind)).length * p.variants.length * p.repeats;
     console.log(
       `Tasks × variants × attempts = ${p.tasks.length} × ${p.variants.length} × ${p.repeats} = ${p.runs.length} sessions, ${reviews} manual reviews.`,
     );

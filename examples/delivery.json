@@ -1,0 +1,33 @@
+[
+  {
+    "family": "shipping",
+    "split": "development",
+    "cases": [
+      {
+        "id": "label-export",
+        "source": "Eigener bereinigter Projektstand zum Etikettendruck",
+        "kind": "delivery",
+        "prompt": "Bei einer Wiederholung des Exports druckt das Lager Etiketten doppelt. Behebe den Fehler und ergänze Regressionstests.",
+        "input": "Projekt und Druckrichtlinie liegen im bereitgestellten Checkout.",
+        "checks": {
+          "Wiederholung und neuer Auftrag erfüllen die Druckrichtlinie": null,
+          "Die Änderung hält die Projektvorgaben und den vereinbarten Umfang ein": null,
+          "Die Tests bestehen auf der korrekten Abgabe": null,
+          "Die Tests bestehen bei einer gleichwertigen Verarbeitung in anderer Reihenfolge": null,
+          "Die Tests erkennen einen doppelten Druck beim Wiederholen": null,
+          "Die Tests erkennen einen unterdrückten neuen Auftrag": null
+        },
+        "probes": {
+          "controls": [
+            "Die Tests bestehen auf der korrekten Abgabe",
+            "Die Tests bestehen bei einer gleichwertigen Verarbeitung in anderer Reihenfolge"
+          ],
+          "faults": [
+            "Die Tests erkennen einen doppelten Druck beim Wiederholen",
+            "Die Tests erkennen einen unterdrückten neuen Auftrag"
+          ]
+        }
+      }
+    ]
+  }
+]

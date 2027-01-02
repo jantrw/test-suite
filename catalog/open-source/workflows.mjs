@@ -52,7 +52,7 @@ export default {
 boolean. files() lists output paths in unspecified order. Outputs persist between invocations.
 The guide publishes two commands. syncLibs copies cli.jar, core.jar and api.jar into build/libs.
 unpackDocs consumes the archive from docsJar and extracts build/dist/org/example/Hello.html.`,
-      checks: mutations(sample, {
+      ...mutations(sample, {
         "Accepts a different file listing order": [
           "files: () => [...outputs]",
           "files: () => [...outputs].reverse()",
