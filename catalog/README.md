@@ -4,7 +4,7 @@ Die Fälle sind eigenständige Rekonstruktionen und Transferaufgaben. Die öffen
 
 ## Hauptkatalog
 
-`main` ist für eigene Aufgaben reserviert und derzeit leer. Ohne Katalogangabe plant die Suite deshalb keine Sessions. Der [Open-Source-Katalog](open-source/README.md) bündelt alle 28 Aufgaben aus der Arbeit an externen Projekten. Jede Aufgabenfamilie ist genau einem Katalog und einer Testgruppe zugeordnet.
+`main` ist für eigene Aufgaben reserviert und derzeit leer. Ohne Katalogangabe plant die Suite deshalb keine Sessions. Der [Open-Source-Katalog](open-source/README.md) bündelt 34 Aufgaben. Jede Aufgabenfamilie ist genau einer Testgruppe zugeordnet. Die vier Aufgaben in [aufgaben.json](aufgaben.json) lassen sich gesondert mit `--catalog catalog/aufgaben.json` auswählen.
 
 ```sh
 node bench.mjs list
@@ -50,6 +50,10 @@ Ein minimales `aufgaben.local.json` für ein unabhängiges Review lässt sich mi
 ]
 ```
 
-Bei `fix` und `test` enthält jedes Kriterium ein Paar aus JavaScript-Ausdruck und erwartetem JSON-Wert. Der Ausdruck ruft die eingereichte Funktion auf. Nur der Rückgabewert wird mit dem Soll verglichen. Beispielhafte Prüfungen stehen in [contracts.mjs](open-source/contracts.mjs) und [lifecycle.mjs](open-source/lifecycle.mjs). Neue Aufgaben im passenden Katalog unter `main/` oder `open-source/` ablegen und die Familie einmal in [index.mjs](index.mjs) registrieren. Die gemeinsame Auswahl `all` wird daraus gebildet.
+Bei `fix` und `test` muss mindestens ein Kriterium ein Paar aus JavaScript-Ausdruck und erwartetem JSON-Wert enthalten. Nur der Rückgabewert wird mit dem Soll verglichen. Kriterien mit `null` gehen getrennt ins Blindreview, bei `review` sind das alle. Ein Review kann keine automatische Prüfung überschreiben.
+
+Für die [Nachfrage](../README.md#was-bringt-eine-nachfrage) ordnen die Präfixe `[design]`, `[performance]`, `[tests]` und `[scope]` Kriterien einem Bereich zu. Ohne Präfix gilt die Aufgabenart. In Testaufgaben und bei ausführbaren `[tests]`-Kriterien kennzeichnet der Sollwert `true` eine gültige Kontrolle und `false` einen zu erkennenden Defekt. `[control]` markiert eine zusätzliche Pflichtprüfung wie den Selbsttest in [subscriptions.mjs](open-source/subscriptions.mjs). Er zählt allein nicht als Gewinn und sagt nichts über die Gültigkeit der unabhängigen Kontrollen aus.
+
+Neue Aufgaben im passenden Katalog unter `main/` oder `open-source/` ablegen und die Familie einmal in [index.mjs](index.mjs) registrieren. Die gemeinsame Auswahl `all` wird daraus gebildet.
 
 Das Verfahren orientiert sich am [Eval-Playbook von Lauren Tan](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/poteto-mode/playbooks/eval.md), an [Warps Auswertung von Coding-Agenten](https://www.warp.dev/blog/how-to-eval-your-coding-agents) und an [Garry Tans Vergleichsstudien](https://github.com/garrytan/g-harness-evals).

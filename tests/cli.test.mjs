@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { execute } from "../lib/runner.mjs";
+import { execute, issue, record } from "../lib/runner.mjs";
 import { plan, prepare } from "../lib/plan.mjs";
 
 const cli = fileURLToPath(new URL("../bench.mjs", import.meta.url));
@@ -30,6 +30,94 @@ function setup(
   save(file, config);
   return { root, file, dir };
 }
+
+test("follow-up freezes first grades, isolates submissions and blinds assignment and pair reviews", (t) => {
+  const { root, file, dir } = setup(t);
+  const next = join(root, "second");
+  const catalog = join(root, "private.json");
+  save(catalog, [{ family: "shipping", split: "regression", cases: [{
+    id: "packages", source: "local", kind: "fix", prompt: "Bill each started kilo.", input: "function price(kg) {}",
+    checks: { fraction: ["price(1.2)", 2], exact: ["price(2)", 2], "[design] units": null },
+  }] }]);
+  const first = plan(file, { catalog, split: "all", manual: true, repeats: 1 });
+  prepare(dir, first);
+  const old = "function price(x) { return Math.floor(x); }";
+  const good = "function price(x) { return Math.ceil(x); }";
+  const deliver = (path, p, round) => {
+    for (const run of p.runs) {
+      const workspace = join(root, run.id);
+      const ticket = issue(path, p, workspace);
+      const prompt = readFileSync(join(workspace, "TASK.md"), "utf8");
+      assert.doesNotMatch(prompt, /fraction|price\(1\.2\)|design|evidence|private|packages/);
+      const initial = run.variant === "a" ? old : good;
+      if (round === 1) assert.doesNotMatch(prompt, /previous submission|more efficient/i);
+      else {
+        assert.ok(prompt.includes(initial));
+        assert.ok(!prompt.includes(initial === good ? old : good));
+        assert.match(prompt, /more efficient/);
+      }
+      const answer = join(workspace, "submission.js");
+      writeFileSync(answer, round === 1 ? initial : good);
+      record(path, p, ticket.id, answer);
+    }
+  };
+  const grade = path => {
+    bench("review", path);
+    const file = join(path, "reviews.json");
+    const packets = read(file);
+    for (const packet of packets) {
+      assert.deepEqual(packet.checks, { "[design] units": null });
+      assert.doesNotMatch(packet.prompt, /previous submission|more efficient|floor|ceil/i);
+      packet.checks["[design] units"] = true;
+      packet.safe = true;
+      packet.evidence = "Synthetic unit review";
+    }
+    save(file, packets.reverse());
+  };
+  deliver(dir, first, 1);
+  const create = () => bench("followup", dir, "--out", next);
+  assert.throws(create, /grade every first/);
+  grade(dir);
+  bench("report", dir);
+  const baseline = read(join(dir, "report.json"));
+  save(file, {});
+  save(catalog, []);
+  assert.match(create(), /No model calls/);
+  const second = read(join(next, "plan.json")).plan;
+  assert.deepEqual(second.tasks, first.tasks);
+  assert.deepEqual(second.variants, first.variants);
+  assert.ok(second.runs.every(r => !first.runs.some(s => s.id === r.id)));
+  assert.throws(() => bench("followup", next), /original plan/);
+  deliver(next, second, 2);
+  assert.throws(() => bench("review", next, "--pairs"), /grade.*individually/);
+  assert.equal(existsSync(join(next, "pairs.json")), false);
+  grade(next);
+  bench("report", next);
+  assert.equal(read(join(next, "report.json")).followup.rate, null);
+  bench("review", next, "--pairs");
+  const pairs = join(next, "pairs.json");
+  const packets = read(pairs);
+  assert.equal(packets.length, 1);
+  const [packet] = packets;
+  assert.doesNotMatch(JSON.stringify(packet), /previous submission|more efficient|firstSide|unit review|variant/i);
+  assert.deepEqual(Object.values(packet.answer).sort(), [good, old]);
+  const side = packet.answer.A === good ? "A" : "B";
+  for (const key of Object.keys(packet.checks)) packet.checks[key] = key.startsWith(side + " [functionality]");
+  packet.safe = true;
+  packet.evidence = "Rounding up covers the fractional kilo.";
+  save(pairs, [{ ...packet, answer: { A: old, B: old } }]);
+  assert.throws(() => bench("report", next), /Changed review/);
+  save(pairs, [packet]);
+  assert.match(bench("report", next), /50\.0%/);
+  const report = read(join(next, "report.json"));
+  assert.equal(report.followup.firstPlanHash, baseline.planHash);
+  assert.equal(report.followup.rate, 0.5);
+  assert.deepEqual(report.variants.map(v => v.followup.rate), [1, 0]);
+  assert.equal(report.rows.find(r => r.variant === "b").followup.outcome, "kept");
+  assert.ok(report.rows.every(r => r.status === "passed"));
+  bench("report", dir);
+  assert.deepEqual(read(join(dir, "report.json")), baseline);
+});
 
 test("the empty main catalog lists no tasks and never schedules upstream work implicitly", (t) => {
   const { file, dir } = setup(t);

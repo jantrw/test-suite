@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { plan, requestFor, select } from "../lib/plan.mjs";
+import { codexCommand } from "../lib/runner.mjs";
 
 function config(t) {
   const root = mkdtempSync(join(tmpdir(), "experiment-"));
@@ -21,18 +22,26 @@ function config(t) {
   };
 }
 
-test("catalog requests withhold sources, grading criteria and implementations behind the test API", (t) => {
-  const p = config(t)({ repeats: 1, catalog: "all" }, { split: "all" });
-  for (const task of p.tasks) {
-    const request = requestFor(
-      p,
-      p.runs.find((r) => r.task === task.id),
-    );
-    const text = request.instructions + request.prompt;
-    for (const hidden of [task.id, task.source, ...Object.keys(task.checks)]) {
-      assert.ok(!text.includes(hidden), task.id + " exposes " + hidden);
+for (const catalog of ["all", "catalog/aufgaben.json"]) {
+  test(`requests in ${catalog} withhold sources, criteria and implementations behind the test API`, (t) => {
+    const path = catalog === "all" ? catalog : join(import.meta.dirname, "..", catalog);
+    const p = config(t)({ repeats: 1 }, { split: "all", catalog: path });
+    for (const task of p.tasks) {
+      const { stdin } = codexCommand(requestFor(p, p.runs.find((r) => r.task === task.id)));
+      for (const hidden of [task.id, task.source, ...Object.keys(task.checks)]) {
+        assert.ok(!stdin.includes(hidden), task.id + " exposes " + hidden);
+      }
+      if (task.kind === "test") assert.doesNotMatch(stdin, /function create\([^)]*\)\s*\{/, task.id);
     }
-    if (task.kind === "test") assert.doesNotMatch(text, /function create\([^)]*\)\s*\{/, task.id);
+  });
+}
+
+test("discovery prompts leave the choice of strategy to the agent", (t) => {
+  const cases = "array-flow,cast-actions,loop-review,press-batch,syntax-scope,cursor-reuse";
+  const p = config(t)({ repeats: 1 }, { cases });
+  for (const task of p.tasks) {
+    const { stdin } = codexCommand(requestFor(p, p.runs.find(r => r.task === task.id)));
+    assert.doesNotMatch(stdin, /shared analysis|with a worklist|\b(linear|quadratic|exponential)\b/i, task.id);
   }
 });
 
@@ -52,6 +61,13 @@ test("a private catalog uses only its selected cases and keeps entire families t
   writeFileSync(catalog, JSON.stringify([group]));
   assert.throws(() => select({ catalog }), /empty selection/);
   assert.equal(select({ catalog, split: "holdout" })[0].source, "own notes");
+  for (const kind of ["fix", "test"]) {
+    writeFileSync(catalog, JSON.stringify([{ ...group, cases: [{ ...example, kind }] }]));
+    assert.throws(() => select({ catalog, split: "all" }), /No probes/);
+  }
+  const misplaced = { ...example, checks: { validity: ["check()", true] } };
+  writeFileSync(catalog, JSON.stringify([{ ...group, cases: [misplaced] }]));
+  assert.throws(() => select({ catalog, split: "all" }), /Invalid check/);
   const other = { ...group, split: "regression", cases: [{ ...example, id: "other" }] };
   writeFileSync(catalog, JSON.stringify([group, other]));
   assert.throws(() => select({ catalog, split: "all" }), /Duplicate family/);

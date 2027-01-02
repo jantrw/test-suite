@@ -65,3 +65,15 @@ test("a thrown test does not qualify as catching the faulty implementation", () 
   assert.deepEqual(grade.checks, { valid: true, invalid: false });
   assert.equal(grade.status, "failed");
 });
+
+test("a test rejecting a valid control gets no credit for rejecting mutants", () => {
+  const task = { kind: "test", checks: {
+    original: ["regression(() => 2)", true],
+    equivalent: ["regression(() => 4)", true],
+    odd: ["regression(() => 3)", false],
+  } };
+  const grade = answer => evaluate(task, "const regression = read => " + answer);
+  assert.equal(grade("false").checks.odd, false);
+  assert.equal(grade("read() === 2").checks.odd, false);
+  assert.equal(grade("read() % 2 === 0").status, "passed");
+});

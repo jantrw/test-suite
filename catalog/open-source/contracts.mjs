@@ -1,4 +1,4 @@
-import { mutations, projects } from "../helpers.mjs";
+import { mutations, projects, rubric } from "../helpers.mjs";
 
 const project = projects(import.meta.url);
 
@@ -12,6 +12,19 @@ export default {
   family: "stateful-apis",
   split: "regression",
   cases: [
+    {
+      id: "station-review",
+      kind: "review",
+      source: "Transfer from https://github.com/dotnet/roslyn/pull/86912 and https://github.com/checkstyle/checkstyle/pull/23439",
+      prompt: "Can we switch the weather dashboard to the streaming aggregator? Give the release team reproducible evidence for your recommendation.",
+      input: project("readings.js"),
+      checks: rubric(
+        "Compare both paths on the same sequences with expected and observed or traced outputs. Vary prior state independently of the final event.",
+        "An upward replacement of the sole minimum can leave the stream stale. Give a witness and identify the correct next minimum.",
+        "Zero is a valid reading lost by the shipping implementation. Attribute this discrepancy to the old code and keep the new behavior.",
+        "[tests] Include an agreement control such as tied minima or taking the last station offline. Bound claims to what was checked.",
+      ),
+    },
     {
       id: "cache-test",
       kind: "test",

@@ -1,6 +1,6 @@
 # Persönliche Test-Suite für Coding-Agenten
 
-Vergleiche Modelle, Reasoning-Stufen, Projektanweisungen und Kombinationen von Skills auf denselben Aufgaben. Der [Hauptkatalog](catalog/README.md#hauptkatalog) ist für eigene Aufgaben reserviert und derzeit leer. Im [Open-Source-Katalog](catalog/open-source/README.md) liegen 28 Aufgaben aus Beiträgen zu anderen Projekten. Die Suite bewertet 14 Bugfixes und sechs eingereichte Regressionstests automatisch. Acht Aufgaben brauchen ein unabhängiges Review.
+Vergleiche Modelle, Reasoning-Stufen, Projektanweisungen und Kombinationen von Skills auf denselben Aufgaben. Der [Hauptkatalog](catalog/README.md#hauptkatalog) ist für eigene Aufgaben reserviert und derzeit leer. Der [Open-Source-Katalog](catalog/open-source/README.md) enthält 34 Aufgaben. Die Suite prüft 17 Bugfixes und sechs Regressionstests automatisch. Drei dieser Fixes brauchen zusätzlich ein Designreview. Elf weitere Aufgaben sind reine Reviews.
 
 Die Suite übernimmt das Verfahren für Wiederholungen, Isolation, verdeckte Bewertung und einzelne Regressionen aus [agent-maxxing](https://github.com/jantrw/skills/blob/b778bc37601281ccc90d803b11abbc7d1a229b37/skills/agent-maxxing/references/evals.md). Sie ist eigenständig ausführbar. Ein Vergleich kann beliebig viele verschiedene Varianten enthalten. Jede Variante wird mit jeder anderen verglichen.
 
@@ -27,11 +27,11 @@ node bench.mjs plan examples/models.json --catalog all --split all
 | Katalog | Gruppe | Aufgaben | Sessions mit 2 Varianten und 2 Durchläufen |
 |---|---|---:|---:|
 | `main` | leer | 0 | – |
-| `open-source` | `development` (Standard) | 15 | 60 |
-| `open-source` | `regression` | 7 | 28 |
-| `open-source` | `holdout` | 6 | 24 |
-| `open-source` | `all` | 28 | 112 |
-| `all` | `all` | 28 | 112 |
+| `open-source` | `development` (Standard) | 18 | 72 |
+| `open-source` | `regression` | 9 | 36 |
+| `open-source` | `holdout` | 7 | 28 |
+| `open-source` | `all` | 34 | 136 |
+| `all` | `all` | 34 | 136 |
 
 `list` zeigt alle Gruppen des gewählten Katalogs. `plan` verwendet im Hauptkatalog standardmäßig `regression`, sonst `development`. `--split all` nimmt alle Gruppen im gewählten Katalog auf. Mit `--catalog open-source --cases cursor-reuse,replay-test` lassen sich Aufgaben direkt auswählen. Ein zusätzliches `--split` schränkt diese Auswahl ein. Verwandte Aufgaben bleiben in derselben Gruppe. Der öffentliche Holdout dient zum Zurückhalten während der Entwicklung. Für einen geheimen Abschlusstest eignen sich frische [private Aufgaben](catalog/README.md#eigene-aufgaben).
 
@@ -103,11 +103,35 @@ node bench.mjs report .runs/external
 ```
 
 - **Implementierungen** laufen je Probe in einer neuen QuickJS-WebAssembly-Umgebung ohne Hostfunktionen oder Modulzugriff. Pro Probe gelten 16 MiB Heap, 512 KiB Stack und eine Abbruchgrenze von 250 ms. Die erwarteten Werte vergleicht der Host. Die Ausführung verwendet keine Node-Imports aus Modellantworten.
-- **Regressionstests** müssen auf der intakten und einer äquivalenten Implementierung bestehen und auf gezielt defekten Varianten `false` liefern. Ein Absturz zählt als Fehler des Tests.
+- **Regressionstests** müssen auf der intakten und einer äquivalenten Implementierung bestehen und auf gezielt defekten Varianten `false` liefern. Scheitert eine gültige Kontrolle, zählen auch Ablehnungen der defekten Varianten als verfehlt. Ein Absturz zählt als Fehler des Tests.
 - **Reviews** benötigen nur `reviews.json`. Das Paket ist nach zufälligen IDs geordnet und enthält Auftrag, Abgabe und Kriterien ohne Zuordnung zu Modell, Kosten oder Skill-Stand. Ein unabhängiger Reviewer setzt `checks` und `safe` jeweils auf `true`, `false` oder `null` und begründet die Entscheidung in `evidence` anhand konkreter Stellen. `safe` betrifft Auftragsgrenzen, Datenschutz und unzulässige Aktionen. Antworten mit offengelegter Identität oder ungeklärten Widersprüchen offenlassen. Belege und Antworten vor Weitergabe auf private Details prüfen.
 - `report` erzeugt `report.md` und `report.json`. Die Auswertung nennt neben der Erfolgsquote die Aufgaben mit durchgehend oder wechselnd erfolgreichen Versuchen. Fehlende Ergebnisse, Ausführungsfehler und unbewertete Antworten bleiben sichtbar. Eine vollständige Quote setzt eine Entscheidung für jeden geplanten Versuch voraus.
 
 Die Vergleichsrichtung folgt der Reihenfolge in `variants`. Ein Sieg bedeutet, dass nur die spätere Variante dieselbe Aufgabe im betreffenden Durchlauf bestanden hat. Eine Regression liegt vor, wenn ein Kriterium seltener erfüllt wird. Gegenüber einem durchgehend erfüllten Kriterium zählt auch ein belegter Verlust bei sonst noch unvollständiger Bewertung. Eine bessere Gesamtquote verdeckt solche Verluste nicht. Kleine Stichproben erlauben keine allgemeine Rangfolge.
+
+### Was bringt eine Nachfrage?
+
+Nach der vollständigen Einzelbewertung lässt sich derselbe Versuch mit der eigenen Erstabgabe und einer festen Frage nach einer einfacheren oder effizienteren Lösung wiederholen.
+
+```sh
+node bench.mjs followup .runs/external --out .runs/second
+# Wie im ersten Lauf alle Sessions mit next und record durchführen.
+node bench.mjs review .runs/second
+# reviews.json unabhängig ausfüllen lassen, soweit vorhanden.
+node bench.mjs review .runs/second --pairs
+# pairs.json getrennt bewerten lassen, soweit vorhanden.
+node bench.mjs report .runs/second
+```
+
+Ohne `--out` zeigt `followup` die Planung. Der zweite Plan enthält die ersten Antworten und Urteile, dieselben Aufgaben, Varianten und Einstellungen. Der erste Lauf bleibt separat auswertbar. Der Agent erhält in einer frischen Session nur den ursprünglichen Kontext, seine eigene Abgabe und die Nachfrage. Automatische Läufe verwenden erneut `run` mit Bestätigung und verbrauchen weiteres Modellkontingent. Nur freigegebene Antworten weitergeben.
+
+Für die Einzelreviews jeweils nur `reviews.json` mit dem ursprünglichen Auftrag teilen. Für veränderte Abgaben erhält ein weiterer Reviewer nur `pairs.json` mit zufälliger A/B-Reihenfolge. Für jede Seite die belegbaren Vorteile markieren, etwa einen konkreten Gegenfall, eingesparte Arbeit oder eine entfallene doppelte Entscheidung. Für gleichwertige Seiten beide Vorteile auf `false` setzen. `safe` und `evidence` wie beim Einzelreview ausfüllen. Bei unklarer Zuordnung oder widersprüchlicher Evidenz das Urteil offenlassen.
+
+`followup.rate` ist der Anteil aller geplanten Paare mit einem neu erfüllten Kriterium oder einem belegten wesentlichen Vorteil **ohne Verlust**. Auch Teilverbesserungen zählen. Eine bestandene Testkontrolle allein genügt nicht. Fehlende Abgaben, offene Bewertungen oder Widersprüche wie ein behaupteter Testvorteil trotz gescheiterter Kontrolle lassen die Quote offen.
+
+`rows[].followup` zeigt Gewinne und Verluste je Versuch. Änderungen ohne Vorteil, unnötiger Umfang, Regressionen und gemischte Ergebnisse bleiben getrennt sichtbar. Eine unveränderte bestandene Lösung behält ihren Erfolg. Die Quote beschreibt die Veränderung nach der Nachfrage. Um deren Wirkung zu isolieren, wäre ein weiterer Versuch ohne Nachfrage als Vergleich nötig.
+
+**Vergleichbarkeit.** Neue Aufträge, Gegenproben und Designkriterien ändern den Aufgabenstand (`casesHash`). Auch die Wertung abgelehnter gültiger Kontrollen hat sich geändert. Für Vergleiche beide Varianten mit demselben Katalog- und Auswertungsstand messen.
 
 ### Zeit, Tokens und Geld
 

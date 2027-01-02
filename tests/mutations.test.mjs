@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { evaluate } from "../lib/grading.mjs";
 import { select } from "../lib/plan.mjs";
+import { isolates } from "./probes.mjs";
 
 const submissions = {
   "cache-test": `function regression(create) {
@@ -85,6 +86,49 @@ for (const [id, code] of Object.entries(submissions)) {
   });
 }
 
+test("each guide needs a clean consumer, the published result and a successful build", () => {
+  const [task] = select({ catalog: "all", cases: "sample-test" });
+  const source = submissions[task.id];
+  for (const dsl of ["groovy", "kotlin"]) {
+    const only = `language === "${dsl}"`;
+    isolates(task, source.replace('if (!docs.run', `if (${only}) docs.run("docsJar"); if (!docs.run`),
+      `Checks the implicit archive dependency in ${dsl}`);
+    isolates(task, source.replace("libs = create(language)", `libs = ${only} ? docs : create(language)`),
+      `Runs syncLibs on a clean build in ${dsl}`);
+    for (const jar of ["core", "api", "cli"]) {
+      isolates(task, source.replace("if (!libs.files()", `if (!(${only} && name === "${jar}") && !libs.files()`),
+        `Checks ${jar}.jar in ${dsl}`);
+    }
+    isolates(task, source.replace("!docs.files()", `!(${only}) && !docs.files()`),
+      `Checks the extracted page in ${dsl}`);
+    for (const [build, command] of [["docs", "unpackDocs"], ["libs", "syncLibs"]]) {
+      isolates(task, source.replace(`!${build}.run("${command}")`, `$& && !(${only})`),
+        `Checks the ${build} command result in ${dsl}`);
+    }
+  }
+  const alternative = `function regression(create) {
+    return ["kotlin","groovy"].every(dsl => {
+      const jars = create(dsl), guide = create(dsl);
+      if (!jars.run("syncLibs") || !guide.run("unpackDocs")) return false;
+      return new Set(guide.files()).has("build/dist/org/example/Hello.html") &&
+        ["core","cli","api"].every(j => jars.files().includes("build/libs/"+j+".jar"));
+    });
+  }`;
+  assert.equal(evaluate(task, alternative).status, "passed");
+  for (const dsl of ["groovy", "kotlin"]) {
+    isolates(task, alternative.replace("guide = create(dsl)", `guide = dsl === "${dsl}" ? jars : create(dsl)`),
+      `Checks the implicit archive dependency in ${dsl}`);
+  }
+});
+
+test("removal and the reported outcome are independent", () => {
+  const [task] = select({ catalog: "all", cases: "replay-test" });
+  isolates(task, submissions[task.id].replace("if (!editor.drop(2)) return false;", "editor.drop(2);"),
+    "Checks the result of a successful deletion before replacement");
+  isolates(task, submissions[task.id].replace("editor.replay(() => {});", ""),
+    "Detects success reported without removing the mark");
+});
+
 test("incomplete submissions pass the original and miss specific regressions", () => {
   const cases = [
     [
@@ -120,20 +164,13 @@ test("incomplete submissions pass the original and miss specific regressions", (
     editor.replay(() => {});
     if (editor.text() !== "abcd") return false;`,
       "editor.drop(2);",
-      "Detects an unsuccessful deletion before replacement",
+      "Checks the result of a successful deletion before replacement",
     ],
-    ["replay-test", "editor.replay(() => {});", "", "Detects success reported without removing the mark"],
     [
       "replay-test",
       "editor.open(1);",
       "editor.open(1); editor.put(2, 3);",
       "Detects a replay that continues into a different buffer",
-    ],
-    [
-      "sample-test",
-      'if (!docs.run("unpackDocs")',
-      'docs.run("docsJar"); if (!docs.run("unpackDocs")',
-      "Exercises producer wiring on clean projects",
     ],
     ["importer-test", '"o k"', '"nm"', "Detects inner whitespace loss in cells"],
   ];

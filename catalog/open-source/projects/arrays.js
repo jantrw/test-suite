@@ -1,5 +1,6 @@
 // An expression represents an array. A helper has one parameter and a known
-// expression body, with no recursion. Its qualified name is the key in methods.
+// expression body, with no recursion. methods is a plain object mapping each
+// qualified name to its expression body.
 // ["arg"]                  current parameter
 // ["new"] or ["copy", x]   a fresh allocation
 // ["either", x, y]         a choice made at runtime

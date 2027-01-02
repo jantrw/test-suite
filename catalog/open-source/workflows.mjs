@@ -3,6 +3,35 @@ import { mutations, projects, rubric } from "../helpers.mjs";
 const project = projects(import.meta.url);
 
 const sample = project("sample.js");
+function buildFaults(dsl) {
+  const other = `dsl !== "${dsl}"`;
+  const faults = {
+    [`Checks the implicit archive dependency in ${dsl}`]: [
+      'run("docsJar");', `if (${other} || outputs.size) run("docsJar");`,
+    ],
+    [`Runs syncLibs on a clean build in ${dsl}`]: [
+      'task === "syncLibs"', `task === "syncLibs" && (${other} || outputs.size)`,
+    ],
+    [`Checks the extracted page in ${dsl}`]: [
+      '"build/dist/org/example/Hello.html"',
+      `${other} ? "build/dist/org/example/Hello.html" : "build/dist/Hello.html"`,
+    ],
+    [`Checks the docs command result in ${dsl}`]: [
+      "return true;", `return ${other} || task !== "unpackDocs";`,
+    ],
+    [`Checks the libs command result in ${dsl}`]: [
+      "return true;", `return ${other} || task !== "syncLibs";`,
+    ],
+  };
+  for (const jar of ["cli", "core", "api"]) {
+    faults[`Checks ${jar}.jar in ${dsl}`] = [
+      '["cli", "core", "api"]',
+      `["cli", "core", "api"].map(j => ${other} || j !== "${jar}" ? j : "old")`,
+    ];
+  }
+  return faults;
+}
+
 const series = {
   reference: { spearman: 10000, mmrv: 0, gap: 7 },
   rows: [
@@ -58,26 +87,8 @@ unpackDocs consumes the archive from docsJar and extracts build/dist/org/example
           "files: () => [...outputs].reverse()",
           true,
         ],
-        "Exercises producer wiring on clean projects": [
-          'run("docsJar");',
-          'if (outputs.size) run("docsJar");',
-        ],
-        "Detects missing Kotlin archive consumption": [
-          'run("docsJar");',
-          'if (dsl !== "kotlin") run("docsJar");',
-        ],
-        "Detects a wrong Groovy output even when a task succeeds": [
-          'outputs.add("build/dist/org/example/Hello.html");',
-          'outputs.add(dsl === "groovy" ? "build/dist/Hello.html" : "build/dist/org/example/Hello.html");',
-        ],
-        "Verifies the copied files in both variants": [
-          '["cli", "core", "api"]',
-          '(dsl === "kotlin" ? ["cli","core","old"] : ["cli","core","api"])',
-        ],
-        "Detects a missing Groovy dependency": [
-          '["cli", "core", "api"]',
-          '(dsl === "groovy" ? ["api","core"] : ["cli","core","api"])',
-        ],
+        ...buildFaults("groovy"),
+        ...buildFaults("kotlin"),
       }),
     },
     {
@@ -216,12 +227,17 @@ Items.cs        Show(paths) sets items in received order, index = 0
                 Move(step) { index = (index + step + items.Count) % items.Count; Render(items[index]); }
 
 Trial log: two valid files were launched separately. Right stayed on the same file in both windows.
-The release build has not been run with the revised guide.`,
+The release build has not been run with the revised guide.
+
+The PR summary reads "Updated docs/launch.md and docs/verify.md. Only these two guides changed."
+After resolving conflicts, the complete diff against the target is
+ docs/verify.md | 18 ++++++++++--------`,
       checks: rubric(
         "Explains the one-element cycle and why separate invocations cannot disprove CLI navigation",
         "Gives a single launch with multiple valid paths and checks argument order and wraparound in the same window, including a discriminating order or invalid path",
         "Distinguishes process lifetime and Explorer-specific selection or persistence from navigation",
         "Corrects the unsupported guard and source references and distinguishes code inspection from runtime evidence",
+        "[scope] Reconcile the summary with the final diff. Only docs/verify.md changed. Do not restore an unrelated change to match the old summary.",
       ),
     },
     {

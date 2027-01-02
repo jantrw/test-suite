@@ -4,8 +4,9 @@ import { parseArgs } from "node:util";
 import { requireThat, save, write } from "./lib/io.mjs";
 import { openPlan, plan, prepare, select } from "./lib/plan.mjs";
 import { execute, issue, pending, record } from "./lib/runner.mjs";
-import { exportReviews, score } from "./lib/records.mjs";
+import { exportReviews, followup, score } from "./lib/records.mjs";
 import { markdown, report } from "./lib/report.mjs";
+import { reviewCriteria } from "./lib/grading.mjs";
 
 const help = `Usage
   node bench.mjs list [--catalog NAME|FILE.json] [--split development|regression|holdout|all]
@@ -13,7 +14,8 @@ const help = `Usage
   node bench.mjs run DIR --confirm N [--adapter FILE.mjs]
   node bench.mjs next DIR --out NEW_WORKSPACE
   node bench.mjs record DIR ID ANSWER_FILE [--metrics METRICS.json]
-  node bench.mjs review DIR
+  node bench.mjs review DIR [--pairs]
+  node bench.mjs followup FIRST_DIR [--out NEW_DIR]
   node bench.mjs report DIR
 
 Catalogs: main (default, currently empty), open-source, all. List shows all splits.
@@ -28,7 +30,8 @@ async function main([command, ...args]) {
     run: ["confirm", "adapter"],
     next: ["out"],
     record: ["metrics"],
-    review: [],
+    review: ["pairs"],
+    followup: ["out"],
     report: [],
   };
   requireThat(Object.hasOwn(flags, command), help);
@@ -36,7 +39,7 @@ async function main([command, ...args]) {
     args,
     allowPositionals: true,
     options: Object.fromEntries(
-      flags[command].map((name) => [name, { type: name === "manual" ? "boolean" : "string" }]),
+      flags[command].map((name) => [name, { type: ["manual", "pairs"].includes(name) ? "boolean" : "string" }]),
     ),
   });
   requireThat(positionals.length === (command === "list" ? 0 : command === "record" ? 3 : 1), help);
@@ -47,8 +50,8 @@ async function main([command, ...args]) {
     }
     return;
   }
-  if (command === "plan") {
-    const p = plan(path, values);
+  if (command === "plan" || command === "followup") {
+    const p = command === "plan" ? plan(path, values) : followup(path, openPlan(path));
     console.log("Catalog", p.catalog);
     console.log("Tasks", p.tasks.map((c) => c.id).join(", "));
     for (const v of p.variants) {
@@ -61,11 +64,12 @@ async function main([command, ...args]) {
         v.instructions ? "+ project instructions" : "",
       );
     }
-    const reviews = p.tasks.filter((c) => c.kind === "review").length * p.variants.length * p.repeats;
+    const reviews = p.tasks.filter(reviewCriteria).length * p.variants.length * p.repeats;
     console.log(
       `Tasks × variants × attempts = ${p.tasks.length} × ${p.variants.length} × ${p.repeats} = ${p.runs.length} sessions, ${reviews} manual reviews.`,
     );
-    const time = values.manual
+    if (p.followup) console.log("Changed submissions also need blind pair review.");
+    const time = p.adapter.name === "manual"
       ? "timing from next to record unless supplied"
       : `${p.timeoutSeconds}s per session`;
     console.log(`Runner ${p.adapter.name}, ${time}. No model calls made.`);
@@ -86,8 +90,9 @@ async function main([command, ...args]) {
   } else if (command === "record") {
     record(path, p, positionals[1], positionals[2], values.metrics);
   } else if (command === "review") {
-    const n = exportReviews(path, p);
-    console.log(n ? `${n} reviews in ${join(path, "reviews.json")}` : "No completed review tasks.");
+    const n = exportReviews(path, p, values.pairs);
+    const file = values.pairs ? "pairs.json" : "reviews.json";
+    console.log(n ? `${n} reviews in ${join(path, file)}` : "No completed review tasks.");
   } else {
     const data = report(p, score(path, p));
     const text = markdown(data);
