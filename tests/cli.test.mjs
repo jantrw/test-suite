@@ -35,9 +35,9 @@ test("the empty main catalog lists no tasks and never schedules upstream work im
   const { file, dir } = setup(t);
   assert.equal(bench("list"), "");
   assert.equal(bench("list", "--catalog", "main"), "");
-  assert.throws(() => bench("plan", file, "--out", dir), /Empty catalog.*open-source/);
+  assert.throws(() => bench("plan", file, "--mode", "single", "--out", dir), /Empty catalog.*open-source/);
   assert.equal(existsSync(dir), false);
-  assert.throws(() => bench("plan", file, "--cases", "cursor-reuse"), /Unknown task/);
+  assert.throws(() => bench("plan", file, "--mode", "single", "--cases", "cursor-reuse"), /Unknown task/);
   const upstream = bench("list", "--catalog", "open-source");
   for (const id of ["cursor-reuse", "loop-review", "cast-trivia", "sample-test", "picker-test"]) {
     assert.ok(upstream.includes(id), id);
@@ -48,9 +48,9 @@ test("the empty main catalog lists no tasks and never schedules upstream work im
 test("the chosen catalog limits the plan, survives reporting and stays out of the prompt", (t) => {
   const { root, file, dir } = setup(t);
   save(file, { ...read(file), catalog: "open-source" });
-  assert.throws(() => bench("plan", file, "--catalog", "main"), /Empty catalog/);
-  assert.throws(() => bench("plan", file, "--cases", "outside-this-catalog"), /Unknown task/);
-  bench("plan", file, "--cases", "replay-review", "--manual", "--out", dir);
+  assert.throws(() => bench("plan", file, "--mode", "single", "--catalog", "main"), /Empty catalog/);
+  assert.throws(() => bench("plan", file, "--mode", "single", "--cases", "outside-this-catalog"), /Unknown task/);
+  bench("plan", file, "--mode", "single", "--cases", "replay-review", "--manual", "--out", dir);
   const work = join(root, "trial");
   bench("next", dir, "--out", work);
   assert.doesNotMatch(readFileSync(join(work, "TASK.md"), "utf8"), /open-source|replay-review/);
@@ -80,7 +80,16 @@ test("preview and frozen skill selections stay separate from the model input", (
   const fixtures = { prior: "rho", current: "beta", extra: "pi", style: "tau" };
   for (const [file, text] of Object.entries(fixtures))
     writeFileSync(join(root, file + ".md"), text.toUpperCase());
-  const proposal = ["plan", file, "--catalog", "open-source", "--cases", "cursor-reuse", "--manual"];
+  const roles = join(root, "analysis");
+  bench("roles", file, "--manual", "--out", roles);
+  const solo = { policy: "single", reason: "Individual editorial instructions" };
+  for (const prompt of readdirSync(roles)) {
+    save(join(roles, prompt.replace(/\.md$/, ".json")), { fix: solo, test: solo, review: solo });
+  }
+  const proposal = [
+    "plan", file, "--mode", "single", "--roles", roles,
+    "--catalog", "open-source", "--cases", "cursor-reuse", "--manual",
+  ];
   assert.match(bench(...proposal), /8 sessions/);
   assert.equal(existsSync(dir), false);
   bench(...proposal, "--out", dir);
@@ -99,6 +108,7 @@ test("preview and frozen skill selections stay separate from the model input", (
       .map((r) => r.variant)
       .reverse(),
   );
+  assert.throws(() => bench(...proposal, "--out", dir), /EEXIST/);
   writeFileSync(join(root, "prior.md"), "CHANGED");
   const tasks = [];
   for (const run of plan.runs) {
@@ -121,7 +131,7 @@ test("preview and frozen skill selections stay separate from the model input", (
   }
   assert.equal(new Set(tasks).size, 1);
   assert.throws(() => bench("next", dir, "--out", join(root, "extra")), /No unstarted/);
-  assert.throws(() => bench(...proposal, "--out", dir), /EEXIST/);
+  assert.throws(() => bench(...proposal), /Missing skill analysis/);
 });
 
 test("missing and invalid observations never count as completed comparisons", (t) => {
@@ -129,6 +139,8 @@ test("missing and invalid observations never count as completed comparisons", (t
   bench(
     "plan",
     file,
+    "--mode",
+    "single",
     "--catalog",
     "open-source",
     "--cases",
@@ -199,6 +211,8 @@ test("runs in fresh workspaces and accepts only evidence-bound anonymous grades"
   bench(
     "plan",
     file,
+    "--mode",
+    "single",
     "--adapter",
     adapter,
     "--out",
@@ -260,7 +274,7 @@ test("runner seconds span the adapter lifetime and fit inside the enclosing oper
   const { root, dir, file } = setup(t);
   const adapter = join(root, "uptime.mjs");
   writeFileSync(adapter, "console.log(JSON.stringify({answer: String(process.uptime())}));");
-  const p = plan(file, { catalog: "open-source", cases: "loop-review", repeats: 1, adapter });
+  const p = plan(file, { mode: "single", catalog: "open-source", cases: "loop-review", repeats: 1, adapter });
   prepare(dir, p);
   const start = process.hrtime.bigint();
   await execute(dir, p, { adapter, confirm: 2 });
@@ -292,6 +306,8 @@ test("runner failure stops spending, resume skips claimed sessions and will not 
   bench(
     "plan",
     file,
+    "--mode",
+    "single",
     "--adapter",
     adapter,
     "--out",
@@ -353,7 +369,7 @@ test("custom task, manual measurements and lower-quality cheaper answer survive 
   const path = join(root, "private.json");
   save(path, [{ family: "measures", split: "regression", cases: [task] }]);
   assert.equal(bench("list", "--catalog", path).trim(), "regression\tmeasures\tfix\tlatency");
-  bench("plan", file, "--split", "regression", "--manual", "--out", dir);
+  bench("plan", file, "--mode", "single", "--split", "regression", "--manual", "--out", dir);
   const responses = {
     north: "function ordered(a){ return [...a].sort((a,b)=>a-b) }",
     south: "function ordered(a){ return [...new Set(a)].sort((a,b)=>a-b) }",
@@ -412,7 +428,7 @@ test("custom task, manual measurements and lower-quality cheaper answer survive 
 test("Codex global project instructions stop a comparison before any session is claimed", (t) => {
   const { root, dir, file } = setup(t);
   writeFileSync(join(root, "AGENTS.md"), "Ambient fixture");
-  bench("plan", file, "--catalog", "open-source", "--cases", "warning-filter", "--out", dir);
+  bench("plan", file, "--mode", "single", "--catalog", "open-source", "--cases", "warning-filter", "--out", dir);
   // An empty search path keeps this check offline even if the guard is removed.
   assert.throws(
     () =>

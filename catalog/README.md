@@ -8,9 +8,9 @@ Die Fälle sind eigenständige Rekonstruktionen und Transferaufgaben. Die öffen
 
 ```sh
 node bench.mjs list
-node bench.mjs plan examples/models.json --catalog open-source --split all
+node bench.mjs plan examples/models.json --mode single --catalog open-source --split all
 node bench.mjs list --catalog open-source
-node bench.mjs plan examples/models.json --catalog all --split all
+node bench.mjs plan examples/models.json --mode single --catalog all --split all
 ```
 
 ## Herkunft und Abgrenzung
