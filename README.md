@@ -1,5 +1,9 @@
 # Persönliche Test-Suite für Coding-Agenten
 
+> **Starte Benchmarks bevorzugt [lokal auf deinem Rechner](#lokal-mit-der-codex-cli).** Dort kannst du dein angemeldetes Codex-Profil für weitere Läufe verwenden.
+>
+> [In der Cloud](#benchmarks-in-der-cloud) prüft der Agent zuerst den CLI-Zugriff. Scheitert der Zugriff, darf er die Sitzungen nur mit deiner ausdrücklichen Zustimmung selbst koordinieren. Ohne Zustimmung stoppt der Lauf.
+
 Vergleiche Modelle, Reasoning-Stufen, Projektanweisungen und Kombinationen von Skills auf denselben Aufgaben. Der [Hauptkatalog](catalog/README.md#hauptkatalog) ist für eigene Aufgaben reserviert und derzeit leer. Im [Open-Source-Katalog](catalog/open-source/README.md) liegen 28 Aufgaben aus Beiträgen zu anderen Projekten. Die Suite bewertet 14 Bugfixes und sechs eingereichte Regressionstests automatisch. Acht Aufgaben brauchen ein unabhängiges Review.
 
 Die Suite übernimmt das Verfahren für Wiederholungen, Isolation, verdeckte Bewertung und einzelne Regressionen aus [agent-maxxing](https://github.com/jantrw/skills/blob/b778bc37601281ccc90d803b11abbc7d1a229b37/skills/agent-maxxing/references/evals.md). Sie ist eigenständig ausführbar. Ein Vergleich kann beliebig viele verschiedene Varianten enthalten. Jede Variante wird mit jeder anderen verglichen.
@@ -68,9 +72,26 @@ Beispiel für `experiment.local.json` im Projektverzeichnis, mit einem lokalen S
 
 ## Sessions ausführen
 
-### Über die Codex-CLI
+### Lokal mit der Codex-CLI
 
-Die Modelle müssen im angemeldeten CLI-Profil verfügbar sein. Der eingebaute Runner verwendet `codex exec` mit JSON-Ereignissen, einer frischen Sitzung und einem leeren Arbeitsordner. Die Aufgaben sind in sich geschlossen. Shell, Apps, Plugins und der automatische Skill-Katalog sind für diesen Modus abgeschaltet. Bei globalen `AGENTS.md`-Anweisungen im Codex-Profil stoppt der Runner vor dem ersten Aufruf. Ein getrenntes angemeldetes `CODEX_HOME` hält die Vergleichsbedingungen konstant.
+Installiere die [Codex-CLI](https://developers.openai.com/codex/cli/) und richte im Terminal ein eigenes Profil für Benchmarks ein. In Bash oder Zsh genügt für spätere Läufe im neuen Terminal die erste Zeile, solange die Anmeldung gültig ist.
+
+```sh
+export CODEX_HOME="$HOME/.codex-benchmark"
+mkdir -p -m 700 "$CODEX_HOME"
+codex login
+```
+
+Prüfe den Zugriff für jedes gewählte Modell im selben Terminal. Das Beispiel verwendet eines der Modelle aus [models.json](examples/models.json). Die kurze Anfrage verbraucht Modellkontingent. `codex login status` allein kann auch bei abgelaufener Anmeldung Erfolg melden.
+
+```sh
+codex exec --ephemeral --ignore-user-config --sandbox read-only --skip-git-repo-check \
+  --model gpt-6.3-astra -c 'model_reasoning_effort="high"' 'Antworte nur mit OK.'
+```
+
+Bei HTTP 401 melde dich mit `codex login` im selben Profil erneut an und wiederhole die Anfrage. Installiere vor dem ersten Lauf die [Abhängigkeiten](#einstieg) im Projektverzeichnis.
+
+Der eingebaute Runner verwendet `codex exec` mit JSON-Ereignissen, einer frischen Sitzung und einem leeren Arbeitsordner. Die Aufgaben sind in sich geschlossen. Shell, Apps, Plugins und der automatische Skill-Katalog sind für diesen Modus abgeschaltet. Der Runner stoppt, wenn im Stamm von `CODEX_HOME` eine `AGENTS.md` oder `AGENTS.override.md` liegt.
 
 ```sh
 node bench.mjs plan examples/models.json --catalog open-source --cases cursor-reuse --out .runs/models
@@ -80,6 +101,14 @@ node bench.mjs report .runs/models
 
 **`run` verbraucht Modellkontingent.** Die Bestätigung muss der Zahl der noch ungestarteten Sessions entsprechen. Der erste Ausführungsfehler stoppt den Lauf. Bei Fortsetzung bleiben begonnene Sessions erhalten, auch nach einem Abbruch. Ein weiterer Versuch braucht einen neuen Plan. Nur der automatische Runner setzt `timeoutSeconds` durch.
 
+### Benchmarks in der Cloud
+
+Eine neue Cloud-Instanz übernimmt deine lokale Anmeldung nicht automatisch. Der Agent prüft dort vor dem Lauf mit der [kurzen Modellanfrage](#lokal-mit-der-codex-cli), ob die CLI mit dem vorgesehenen Profil funktioniert. Bei Erfolg übernimmt die Suite die Ausführung über `run`.
+
+Scheitert der Zugriff, nennt der Agent den Grund und fragt zum Beispiel „Darf ich diesen Lauf mit frischen Subagenten selbst koordinieren? Sie teilen sich das Dateisystem. Der Lauf kann länger dauern und Verbrauchsdaten können fehlen.“
+
+Erst nach deinem Ja erstellt der Agent einen [manuellen Plan](#über-externe-agenten-oder-eine-andere-app) mit denselben Aufgaben und Modelleinstellungen. Bei Ablehnung oder ausbleibender Antwort bleibt der Lauf gestoppt. Die [Anweisung für Agenten](AGENTS.md) regelt diese Rückfrage.
+
 ### Über externe Agenten oder eine andere App
 
 ```sh
@@ -87,7 +116,7 @@ node bench.mjs plan examples/models.json --catalog open-source --manual --cases 
 node bench.mjs next .runs/external --out ../trial-01
 ```
 
-1. `next` reserviert eine Session und gibt dem Operator ID, Modell und Reasoning-Stufe aus. Im neuen Ordner steht nur `TASK.md`. Den Auftrag in einer frischen Sitzung mit diesen Einstellungen bearbeiten lassen. Für alle Varianten dieselben Berechtigungen und Zeitgrenzen verwenden. Katalog, Protokolle und andere Sessions außerhalb der Agentenumgebung halten.
+1. `next` reserviert eine Session und gibt dem Operator ID, Modell und Reasoning-Stufe aus. Im neuen Ordner steht nur `TASK.md`. Den Auftrag in einer frischen Sitzung mit diesen Einstellungen bearbeiten lassen. Für alle Varianten dieselben Berechtigungen und Zeitgrenzen verwenden. Katalog, Protokolle und andere Sessions außerhalb der Agentenumgebung halten. Vor der Erfassung auf die Abschlussmeldung warten, da sich die Antwortdatei noch ändern kann.
 2. Die unveränderte Abgabe in einer Datei speichern. `node bench.mjs record .runs/external ID ../trial-01/answer.js` mit der reservierten ID ausführen. Für Reviews die Textdatei der Antwort übergeben. `--metrics DATEI.json` kann gemessene Ressourcen ergänzen.
 3. Für jede weitere Session `next` mit einem neuen Ordner aufrufen. Das Ergebnis wird pro ID einmal gespeichert.
 

@@ -1,0 +1,6 @@
+# Benchmarks ausführen
+
+- Bevorzuge den [lokalen Lauf mit der Codex-CLI](README.md#lokal-mit-der-codex-cli) auf dem Rechner des Nutzers.
+- Arbeitest du in der Cloud, prüfe vor dem ersten Benchmark-Auftrag den CLI-Zugriff in dieser Instanz mit einer kurzen, aufgabenfreien Anfrage für jedes gewählte Modell und die vorgesehene Reasoning-Stufe. Der Anmeldestatus allein genügt nicht. Bei Erfolg nutze den CLI-Runner.
+- Scheitert der Zugriff, erkläre den Grund und frage, ob du diesen Lauf selbst mit frischen Subagenten koordinieren darfst. Weise auf das gemeinsame Dateisystem, möglichen Mehraufwand und fehlende Messwerte hin. Bei Ablehnung oder ausbleibender Antwort stoppe den Lauf. Starte ohne ausdrückliche Zustimmung weder Subagenten noch einen anderen Runner.
+- Nach Zustimmung folge dem [manuellen Ablauf](README.md#über-externe-agenten-oder-eine-andere-app) mit einem neuen `--manual`-Plan. Behalte Aufgaben, Modelle, Reasoning-Stufen, Rollen und Wiederholungen bei. Übergib pro `next` nur die jeweilige `TASK.md` an einen frischen Subagenten ohne Chatverlauf. Warte auf seine Abschlussmeldung, bevor du die endgültige Antwort mit `record` erfasst. Halte die manuelle Durchführung und ihre Grenzen im Ergebnis fest.
