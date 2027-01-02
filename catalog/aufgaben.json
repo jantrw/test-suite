@@ -1,0 +1,202 @@
+[
+  {
+    "family": "literal-patterns",
+    "split": "development",
+    "cases": [
+      {
+        "id": "file-selection",
+        "kind": "fix",
+        "source": "https://github.com/BurntSushi/ripgrep/issues/3477",
+        "prompt": "Beim Einlesen der Ausschlüsse bricht die Suche bei einem Dateinamen mit Leerzeichen ab. Die Regel besteht aus log, einem Backslash und drei Leerzeichen. Git schließt damit den Namen mit genau einem Leerzeichen am Ende aus. Korrigiere den Import für diese Art von Regeln. Die öffentliche Schnittstelle ist ignored(lines, names).\n\nHier unterstützen wir nur einzelne wörtliche Dateinamen. Es gelten die Git-Regeln für Kommentare, Ausnahmen, Maskierung und abschließende ASCII-Leerzeichen. Ein Backslash zitiert das nächste Zeichen, ein unvollständiges Escape ist ein Fehler. Die letzte passende Regel entscheidet. Pro Name bedeutet true ausgeschlossen.",
+        "input": "function parse(line) {\n  if (line.startsWith(\"#\")) return null;\n  if (!line.endsWith(\"\\\\ \")) line = line.trimEnd();\n  if (!line) return null;\n  const include = line[0] === \"!\";\n  if (include) line = line.slice(1);\n  let name = \"\";\n  for (let i = 0; i < line.length; i++) {\n    if (line[i] === \"\\\\\" && ++i === line.length) throw Error(\"incomplete escape\");\n    name += line[i];\n  }\n  return {name, include};\n}\n\nfunction ignored(lines, names) {\n  const rules = lines.map(parse).filter(Boolean);\n  return names.map(name => {\n    let result = false;\n    for (const rule of rules) if (rule.name === name) result = !rule.include;\n    return result;\n  });\n}",
+        "checks": {
+          "Maskiertes Ende vor Füllzeichen": [
+            "ignored([\"log\\\\   \"],[\"log\", \"log \", \"log  \"])",
+            [
+              false,
+              true,
+              false
+            ]
+          ],
+          "Gerade Anzahl": [
+            "ignored([\"a\\\\\\\\ \"],[\"a\\\\\", \"a\\\\ \"])",
+            [
+              true,
+              false
+            ]
+          ],
+          "Ungerade Anzahl": [
+            "ignored([\"a\\\\\\\\\\\\  \"],[\"a\\\\ \", \"a\\\\\"])",
+            [
+              true,
+              false
+            ]
+          ],
+          "Zwei maskierte Leerstellen": [
+            "ignored([\"a\\\\ \\\\   \"],[\"a \", \"a  \"])",
+            [
+              false,
+              true
+            ]
+          ],
+          "Tab und Anfang": [
+            "ignored([\" t\\t \"],[\" t\", \" t\\t\", \"t\\t\"])",
+            [
+              false,
+              true,
+              false
+            ]
+          ],
+          "Innere Leerstellen": [
+            "ignored([\"a  b  \", \"  \", \"#abc\", \"\\\\#d\", \"\\\\!e\"],[\"a  b\", \"a b\", \"abc\", \"#abc\", \"#d\", \"!e\"])",
+            [
+              true,
+              false,
+              false,
+              false,
+              true,
+              true
+            ]
+          ],
+          "Ausnahme und Reihenfolge": [
+            "ignored([\"x\\\\ \", \"!x\\\\   \", \"x\", \"!x\", \"x  \"],[\"x \", \"x\", \"x  \"])",
+            [
+              false,
+              true,
+              false
+            ]
+          ],
+          "Bisher gültiges Ende": [
+            "ignored([\"u\\\\ \", \"v\\\\  w \"],[\"u\", \"u \", \"v  w\", \"v w\"])",
+            [
+              false,
+              true,
+              true,
+              false
+            ]
+          ],
+          "Unvollständige Maskierung bleibt Fehler": [
+            "(()=>{try{ignored([\"x\\\\\"],[\"x\"]);return false}catch(e){return e.message===\"incomplete escape\"}})()",
+            true
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "family": "hunk-history",
+    "split": "regression",
+    "cases": [
+      {
+        "id": "document-history",
+        "kind": "test",
+        "source": "https://github.com/neovim/neovim/issues/41172",
+        "prompt": "Schreibe einen Regressionstest für die Übernahme eines Unterschieds aus der Vergleichsansicht. Nach der Übernahme in ein leeres Dokument sieht der Text richtig aus. Beim Rückgängigmachen bleibt die letzte Zeile stehen. Sichere den Bearbeitungsschritt über die öffentliche Historie einschließlich Wiederholen und die normale Übernahme in bereits vorhandenen Text ab.",
+        "input": "create(initial) öffnet ein unabhängiges Dokument aus einem Array von Zeilen. [] ist leer, [\"\"] enthält eine Leerzeile. lines() liefert eine Kopie. take(at, count, text) ersetzt ab dem nullbasierten Index at genau count Zeilen durch das nicht leere Zeilenarray text. Einfügen am Ende ist erlaubt. Pro Dokument gibt es einen Aufruf von take mit gültigem Bereich, danach undo() und redo().",
+        "checks": {
+          "Delta mit Einfügemarke": [
+            "regression(\ninitial => {\n  let rows = initial.length ? initial.slice() : [null];\n  let change;\n  return {\n    lines() { return rows.filter(line => line !== null); },\n    take(at, count, text) {\n      const removed = rows.splice(at, rows[0] === null ? 1 : count, ...text);\n      change = {at, removed, text: text.slice()};\n    },\n    undo() {\n      const {at, removed, text} = change;\n      rows.splice(at, text.length, ...removed);\n    },\n    redo() {\n      const {at, removed, text} = change;\n      rows.splice(at, removed.length, ...text);\n    }\n  };\n})",
+            true
+          ],
+          "Momentaufnahme": [
+            "regression(\ninitial => {\n  const old = initial.slice();\n  let current = old, after;\n  return {\n    lines: () => [...current],\n    take(at,count,text) {\n      after = old.slice(0,at).concat(text,old.slice(at+count));\n      current = after;\n    },\n    undo(){current=old},\n    redo(){current=after}\n  };\n})",
+            true
+          ],
+          "Leerer Ausgang verliert letzte Zeile beim Undo": [
+            "regression(\ninitial => {\n  const old = initial.slice();\n  let current = old, after;\n  return {\n    lines: () => [...current],\n    take(at,count,text) {\n      after = old.slice(0,at).concat(text,old.slice(at+count));\n      current = after;\n    },\n    undo(){current=old.length ? old : after.slice(-1)},\n    redo(){current=after}\n  };\n})",
+            false
+          ],
+          "Übernahme ohne letzte Zeile": [
+            "regression(\ninitial => {\n  let rows = initial.length ? initial.slice() : [null];\n  let change;\n  return {\n    lines() { return rows.filter(line => line !== null); },\n    take(at, count, text) {\n      const removed = rows.splice(at, rows[0] === null ? 1 : count, ...text.slice(0,-1));\n      change = {at, removed, text: text.slice()};\n    },\n    undo() {\n      const {at, removed, text} = change;\n      rows.splice(at, text.length, ...removed);\n    },\n    redo() {\n      const {at, removed, text} = change;\n      rows.splice(at, removed.length, ...text);\n    }\n  };\n})",
+            false
+          ],
+          "Redo ohne letzte Zeile": [
+            "regression(\ninitial => {\n  let rows = initial.length ? initial.slice() : [null];\n  let change;\n  return {\n    lines() { return rows.filter(line => line !== null); },\n    take(at, count, text) {\n      const removed = rows.splice(at, rows[0] === null ? 1 : count, ...text);\n      change = {at, removed, text: text.slice()};\n    },\n    undo() {\n      const {at, removed, text} = change;\n      rows.splice(at, text.length, ...removed);\n    },\n    redo() {\n      const {at, removed, text} = change;\n      rows.splice(at, removed.length, ...text.slice(0,-1));\n    }\n  };\n})",
+            false
+          ],
+          "Ersetzung verliert Vorgänger beim Undo": [
+            "regression(\ninitial => {\n  const old = initial.slice();\n  let current = old, after;\n  return {\n    lines: () => [...current],\n    take(at,count,text) {\n      after = old.slice(0,at).concat(text,old.slice(at+count));\n      current = after;\n    },\n    undo(){current=old.length ? [] : old},\n    redo(){current=after}\n  };\n})",
+            false
+          ],
+          "Leerzeile verschwindet": [
+            "regression(\ninitial => {\n  let rows = initial.length ? initial.slice() : [null];\n  let change;\n  return {\n    lines() { return rows.filter(line => line !== null && line !== \"\"); },\n    take(at, count, text) {\n      const removed = rows.splice(at, rows[0] === null ? 1 : count, ...text);\n      change = {at, removed, text: text.slice()};\n    },\n    undo() {\n      const {at, removed, text} = change;\n      rows.splice(at, text.length, ...removed);\n    },\n    redo() {\n      const {at, removed, text} = change;\n      rows.splice(at, removed.length, ...text);\n    }\n  };\n})",
+            false
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "family": "syntax-recovery",
+    "split": "regression",
+    "cases": [
+      {
+        "id": "conversion-tree",
+        "kind": "test",
+        "source": "https://github.com/dotnet/roslyn/issues/86102",
+        "prompt": "Ein unvollständiger Entwurf wie „a b implicit operator“ wird beim erneuten Ausgeben aus dem Syntaxbaum kürzer. Schreibe einen Regressionstest für den Rundlauf von Konversionsdeklarationen. Er soll auch prüfen, dass der Parser solche Stellen weiter als Konversion erkennt und gültige Eingaben akzeptiert.",
+        "input": "create().parse(source) verarbeitet hier den Deklarationskopf. Die gültige Form ist implicit operator Typ oder explicit operator Typ. Typ und etwaige falsch platzierte Wörter sind einfache kleingeschriebene ASCII-Bezeichner ohne Schlüsselwörter. Bei der Fehlererholung dürfen vor dem Schlüsselwort zusätzliche Wörter stehen. Zwischen Wörtern steht Leerraum. Auch außen ist Leerraum zulässig. Der Typ kann im Entwurf noch fehlen. Der Baum liefert text() für den vollständigen Quelltext, width für seine Länge in UTF-16-Einheiten, keyword für das Konversionsschlüsselwort und error als boolesche Syntaxdiagnose.",
+        "checks": {
+          "Tokenfolge": [
+            "regression(\n() => ({\n  parse(source) {\n    const parts = source.match(/\\s*[a-z]+\\s*/g) || [];\n    const key = parts.findIndex(s => /^(implicit|explicit)$/.test(s.trim()));\n    const prefix = parts.slice(0, key);\n    const rest = parts.slice(key);\n    const tokens = prefix.concat(rest);\n    const size = tokens.reduce((n,t) => n+t.length,0);\n    return {text: () => tokens.join(\"\"), width:size, keyword:rest[0].trim(), error:key>0 || rest.length<3};\n  }\n}))",
+            true
+          ],
+          "Quellschnitte": [
+            "regression(\n() => ({\n  parse(s) {\n    const m = /\\b(implicit|explicit)\\b/.exec(s);\n    const before = s.slice(0,m.index), body = s.slice(m.index);\n    return {text:()=>before+body,width:before.length+body.length,keyword:m[1],error:/\\S/.test(before) || body.trim().split(/\\s+/).length<3};\n  }\n}))",
+            true
+          ],
+          "Verlust vor implicit": [
+            "regression(\n() => ({\n  parse(source) {\n    const parts = source.match(/\\s*[a-z]+\\s*/g) || [];\n    const key = parts.findIndex(s => /^(implicit|explicit)$/.test(s.trim()));\n    const prefix = parts.slice(0, key);\n    const rest = parts.slice(key);\n    const tokens = (rest[0].trim()===\"implicit\" ? prefix.slice(0,1) : prefix).concat(rest);\n    const size = tokens.reduce((n,t) => n+t.length,0);\n    return {text: () => tokens.join(\"\"), width:size, keyword:rest[0].trim(), error:key>0 || rest.length<3};\n  }\n}))",
+            false
+          ],
+          "Verlust vor explicit": [
+            "regression(\n() => ({\n  parse(source) {\n    const parts = source.match(/\\s*[a-z]+\\s*/g) || [];\n    const key = parts.findIndex(s => /^(implicit|explicit)$/.test(s.trim()));\n    const prefix = parts.slice(0, key);\n    const rest = parts.slice(key);\n    const tokens = (rest[0].trim()===\"explicit\" ? prefix.slice(0,1) : prefix).concat(rest);\n    const size = tokens.reduce((n,t) => n+t.length,0);\n    return {text: () => tokens.join(\"\"), width:size, keyword:rest[0].trim(), error:key>0 || rest.length<3};\n  }\n}))",
+            false
+          ],
+          "Spanne ohne übersprungene Wörter": [
+            "regression(\n() => ({\n  parse(source) {\n    const parts = source.match(/\\s*[a-z]+\\s*/g) || [];\n    const key = parts.findIndex(s => /^(implicit|explicit)$/.test(s.trim()));\n    const prefix = parts.slice(0, key);\n    const rest = parts.slice(key);\n    const tokens = prefix.concat(rest);\n    const size = tokens.reduce((n,t) => n+t.length,0);\n    return {text: () => tokens.join(\"\"), width:size-prefix.join(\"\").length, keyword:rest[0].trim(), error:key>0 || rest.length<3};\n  }\n}))",
+            false
+          ],
+          "Zeilenende normalisiert": [
+            "regression(\n() => ({\n  parse(source) {\n    const parts = source.match(/\\s*[a-z]+\\s*/g) || [];\n    const key = parts.findIndex(s => /^(implicit|explicit)$/.test(s.trim()));\n    const prefix = parts.slice(0, key);\n    const rest = parts.slice(key);\n    const tokens = prefix.concat(rest);\n    const size = tokens.reduce((n,t) => n+t.length,0);\n    return {text: () => tokens.join(\"\").replace(/\\r\\n/g,\"\\n\"), width:size, keyword:rest[0].trim(), error:key>0 || rest.length<3};\n  }\n}))",
+            false
+          ],
+          "Unvollständiger Entwurf verliert Präfix": [
+            "regression(\n() => ({\n  parse(source) {\n    const parts = source.match(/\\s*[a-z]+\\s*/g) || [];\n    const key = parts.findIndex(s => /^(implicit|explicit)$/.test(s.trim()));\n    const prefix = parts.slice(0, key);\n    const rest = parts.slice(key);\n    const tokens = (rest.length<3 ? [] : prefix).concat(rest);\n    const size = tokens.reduce((n,t) => n+t.length,0);\n    return {text: () => tokens.join(\"\"), width:size, keyword:rest[0].trim(), error:key>0 || rest.length<3};\n  }\n}))",
+            false
+          ],
+          "Fehler verschluckt": [
+            "regression(\n() => ({\n  parse(source) {\n    const parts = source.match(/\\s*[a-z]+\\s*/g) || [];\n    const key = parts.findIndex(s => /^(implicit|explicit)$/.test(s.trim()));\n    const prefix = parts.slice(0, key);\n    const rest = parts.slice(key);\n    const tokens = prefix.concat(rest);\n    const size = tokens.reduce((n,t) => n+t.length,0);\n    return {text: () => tokens.join(\"\"), width:size, keyword:rest[0].trim(), error:false};\n  }\n}))",
+            false
+          ],
+          "Gültiger Kopf abgelehnt": [
+            "regression(\n() => ({\n  parse(source) {\n    const parts = source.match(/\\s*[a-z]+\\s*/g) || [];\n    const key = parts.findIndex(s => /^(implicit|explicit)$/.test(s.trim()));\n    const prefix = parts.slice(0, key);\n    const rest = parts.slice(key);\n    const tokens = prefix.concat(rest);\n    const size = tokens.reduce((n,t) => n+t.length,0);\n    return {text: () => tokens.join(\"\"), width:size, keyword:rest[0].trim(), error:true || rest.length<3};\n  }\n}))",
+            false
+          ],
+          "Falscher Knotentyp": [
+            "regression(\n() => ({\n  parse(source) {\n    const parts = source.match(/\\s*[a-z]+\\s*/g) || [];\n    const key = parts.findIndex(s => /^(implicit|explicit)$/.test(s.trim()));\n    const prefix = parts.slice(0, key);\n    const rest = parts.slice(key);\n    const tokens = prefix.concat(rest);\n    const size = tokens.reduce((n,t) => n+t.length,0);\n    return {text: () => tokens.join(\"\"), width:size, keyword:key ? null : rest[0].trim(), error:key>0 || rest.length<3};\n  }\n}))",
+            false
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "family": "pattern-lifetime",
+    "split": "development",
+    "cases": [
+      {
+        "id": "binding-report",
+        "kind": "review",
+        "source": "https://github.com/checkstyle/checkstyle/issues/22759",
+        "prompt": "Unsere Regel empfiehlt final für nicht erneut beschriebene Mustervariablen. Bei zwei aufeinanderfolgenden if mit gleichem Variablennamen fehlt die Empfehlung für das erste, wenn nur das zweite den Namen neu belegt. Prüfe den Änderungsvorschlag. Begründe relevante Befunde mit gültigen Programmabläufen und konkreten Meldungen.\n\nDie Eingabe beschreibt Anweisungen einer Methode in Quellreihenfolge. Ein Knoten {kind:\"if\", name, line, final, body} steht für if (o instanceof T name) mit Block. Bei kind:\"guard\" lautet die Anweisung if (!(o instanceof T name)) return, body ist dann leer. Ein Block ohne eigenes Muster hat kind:\"block\" und body. Eine Zuweisung hat kind:\"set\" und name. Es gibt nur gültige Programme und keine Felder. Die Ausgabe enthält die Deklarationszeilen in Quellreihenfolge. Vorher suchte die Regel auch in allen späteren Geschwistern nach Zuweisungen.",
+        "input": "function report(statements) {\n  const lines = [];\n  function visit(list) {\n    for (const s of list) {\n      if (s.kind === \"set\") continue;\n      if (s.kind !== \"block\" && !s.final) {\n        const changed = s.body.some(t => t.kind === \"set\" && t.name === s.name);\n        if (!changed) lines.push(s.line);\n      }\n      visit(s.body);\n    }\n  }\n  visit(statements);\n  return lines;\n}",
+        "checks": {
+          "Erreichbare verschachtelte Zuweisung mit falscher Empfehlung belegt": null,
+          "Fortgeltende Bindung nach abbrechender Negation mit Soll und Ist belegt": null,
+          "Keine falsche Beanstandung eigenständiger Geschwister oder vorhandener final-Modifikatoren": null
+        }
+      }
+    ]
+  }
+]
